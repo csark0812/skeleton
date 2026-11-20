@@ -9,7 +9,13 @@ import { ROOT } from "./install-package.ts";
  * Task files name private repositories and their history, so they live in a gitignored path.
  */
 export const TASK_FILE = join(ROOT, "agent-suites/private/real-replay-tasks.json");
-export const REPLAY_FIXTURES = join(ROOT, "tests/fixtures/efficacy/real-replay");
+const REPLAY_FIXTURES_RELATIVE = "tests/fixtures/real-replay";
+export const REPLAY_FIXTURES = join(ROOT, REPLAY_FIXTURES_RELATIVE);
+
+/** agent-test takes workspaces relative to the repository root. */
+export function replayWorkspace(task: ReplayTask, side: "control" | "skeleton"): string {
+	return `${REPLAY_FIXTURES_RELATIVE}/${task.name}/${side}`;
+}
 
 export type ReplayTask = {
 	/** Short kebab-case name; also the fixture directory. */

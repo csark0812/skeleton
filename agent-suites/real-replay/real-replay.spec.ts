@@ -1,13 +1,12 @@
-import { join } from "node:path";
 import type { Run } from "@post-print/agent-test";
 import { describe, expect } from "@post-print/agent-test";
-import { assessRun, measureReliability } from "../../scripts/efficacy/measurements.ts";
+import { assessRun, measureReliability, type Pair } from "../../scripts/efficacy/measurements.ts";
 import {
 	loadReplayTasks,
 	parseNamedFiles,
-	REPLAY_FIXTURES,
 	readAnswerKey,
 	replayPrompt,
+	replayWorkspace,
 	scoreReplay,
 } from "../../scripts/efficacy/real-replay.ts";
 
@@ -20,8 +19,8 @@ for (const task of loadReplayTasks()?.tasks ?? []) {
 				"A merged change from a real repository, asked at its parent commit. Correct means naming every existing non-test file the real change edited, without editing files.",
 		},
 		({ agent }) => ({
-			baseline: agent({ workspace: join(REPLAY_FIXTURES, task.name, "control") }),
-			withSkeleton: agent({ workspace: join(REPLAY_FIXTURES, task.name, "skeleton") }),
+			baseline: agent({ workspace: replayWorkspace(task, "control") }),
+			withSkeleton: agent({ workspace: replayWorkspace(task, "skeleton") }),
 		}),
 	);
 
@@ -37,6 +36,7 @@ for (const task of loadReplayTasks()?.tasks ?? []) {
 				reason: JSON.stringify({ named, ...score, changedPaths: run.workspace.changedPaths }),
 			};
 		};
+		const pairs: Pair[] = [];
 		const report = await measureReliability(info, async () => {
 			const [without, withTool] = await Promise.allSettled([
 				baseline.run({ prompt }),
@@ -46,18 +46,26 @@ for (const task of loadReplayTasks()?.tasks ?? []) {
 				assessRun(without, evaluate),
 				assessRun(withTool, evaluate),
 			]);
-			return { baseline: baselineOutcome, withSkeleton: skeletonOutcome };
+			const pair = { baseline: baselineOutcome, withSkeleton: skeletonOutcome };
+			pairs.push(pair);
+			return pair;
 		});
+		const failures = (kind: "execution-error" | "evaluation-error") =>
+			pairs
+				.flatMap((pair) => [pair.baseline, pair.withSkeleton])
+				.filter((outcome) => outcome.status === kind)
+				.map((outcome) => outcome.reason)
+				.join("\n");
 
 		// Per-task tests gate only on valid evidence. The frozen decision is across tasks:
 		// docs/developer/efficacy.md, "Real-repository replay".
 		expect(
 			report.baseline.executionErrors + report.withSkeleton.executionErrors,
-			"No run fails to execute",
+			`No run fails to execute\n${failures("execution-error")}`,
 		).toBe(0);
 		expect(
 			report.baseline.evaluationErrors + report.withSkeleton.evaluationErrors,
-			"No run fails to score",
+			`No run fails to score\n${failures("evaluation-error")}`,
 		).toBe(0);
 		expect(
 			report.baseline.tokenErrors + report.withSkeleton.tokenErrors,

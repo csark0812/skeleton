@@ -1,11 +1,14 @@
 import { execFileSync } from "node:child_process";
 import {
+	cpSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
+	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -47,6 +50,22 @@ function snapshot(repository: string, commit: string, target: string): void {
 		commit,
 		target,
 	]);
+	materializeSymlinks(target);
+}
+
+/** agent-test workspaces cannot hold symlinks; a committed link becomes a copy of its target. */
+function materializeSymlinks(root: string, relative = ""): void {
+	for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
+		const path = join(root, relative, entry.name);
+		if (entry.isSymbolicLink()) {
+			if (!existsSync(path)) throw new Error(`Broken symlink in snapshot: ${path}`);
+			const target = realpathSync(path);
+			if (!target.startsWith(`${realpathSync(root)}/`))
+				throw new Error(`Symlink leaves the snapshot: ${path}`);
+			unlinkSync(path);
+			cpSync(target, path, { recursive: true });
+		} else if (entry.isDirectory()) materializeSymlinks(root, join(relative, entry.name));
+	}
 }
 
 function markdownFiles(root: string, relative = ""): string[] {
