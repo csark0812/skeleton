@@ -12,6 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import process from "node:process";
 import { installArtifact, ROOT } from "./install-package.ts";
 import {
 	answerKeyFromNameStatus,
@@ -122,7 +123,8 @@ function prepare(repository: string, task: ReplayTask): void {
 	);
 }
 
-const file = loadReplayTasks();
+// SKELETON_REPLAY_TASKS points at another private task file, e.g. for a probe outside the study set.
+const file = loadReplayTasks(process.env.SKELETON_REPLAY_TASKS || undefined);
 if (!file) {
 	console.log("No private replay tasks; skipped.");
 } else {
