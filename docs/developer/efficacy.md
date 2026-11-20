@@ -34,6 +34,33 @@ On 2026-10-27 the two stale-doc-reference tests ran three paired attempts per ho
 
 Claude edited directly from the context packet in three to six calls. With the same packet, `gpt-5.6-luna` still searched with `rg` and re-read the returned whole files, so on this three-file repository the context call was extra cost. Live runs on agent-harness 2.3.0 through 2.3.3, and Claude runs on 2.3.4, are not valid Skeleton evidence. In those runs, sealed shells could not start a bin-symlinked `npx`, so `skeleton context` crashed (post-print/agent-spec#67, #68).
 
+### Real-repository replay
+
+Every result above comes from small repositories built for the test. This comparison uses merged changes from a real repository that had adopted Skeleton. It was frozen on 2026-11-19, before any of its runs.
+
+**Tasks.** Each task is one merged change, posed as the request a person would make at its parent commit. The request does not name the files that changed, and every request ends with the same line: "Keep any affected documentation accurate." Tasks name private repositories and their history, so they live in the gitignored `agent-suites/private/real-replay-tasks.json`. This document records counts and aggregates only. The first set is 8 changes from one private product monorepo (about 6,900 tracked files). Each changed both documentation and code. They cover backend ingestion, auth, rate limits, the PDF reader, and client state. Their answer keys require 2 to 9 files.
+
+**Sides.** Both sides start from `git archive` of the parent commit. The Skeleton side keeps the repository's own `skeleton.toml`, agent guide, and document metadata exactly as committed, and adds the current packed package and a generated catalog. It does not run `init`. The control side removes `skeleton.toml`, `.skeleton/`, the Skeleton skill, the Skeleton guide and command lines in `AGENTS.md` and `CLAUDE.md`, and every `source-of-truth`, `doc-meta`, and `review-deps` comment line in Markdown. Neither side has installed dependencies or Git history.
+
+**Answer and scoring.** The agent must not edit files. It ends with a `files:` line and lists every existing file the change must edit. The answer key is the real change: existing non-test files it edited are required, and test files, new files, and lockfiles are reported but not required. A run is correct when it names every required file and changes no file. Documentation recall, test recall, and precision are recorded with each run. No judge is used.
+
+**Pilot.** One pair per task on the default host checks the setup. It supports no claim.
+
+**Decision study.** 8 tasks, 3 pairs each, on Claude Code's default model and on OpenAI `gpt-5.6-luna`, each host judged separately. Skeleton helps on real work for a host only when all three hold:
+
+1. Skeleton is correct in at least as many of the 24 pairs as control.
+2. Skeleton's mean documentation recall is not lower than control's.
+3. For each task with at least one pair correct on both sides, divide Skeleton's median tokens over those pairs by control's. The median of those ratios is at most 0.80, and at least 5 tasks contribute one.
+
+If fewer than 5 tasks contribute a ratio, the result is inconclusive, not a pass. Do not change, rerun, drop, or reorder tasks or pairs once the study starts.
+
+**Known limits.** The control documents were written by a team that used Skeleton, so control keeps their structure and prose. This is one repository. The answer key is the set of files the author edited, which a different correct change might not match exactly.
+
+```bash
+bun run agent:test:prepare && bun scripts/efficacy/write-real-replay.ts
+SKELETON_EFFICACY_RUNS=1 bunx agent-test test real-replay
+```
+
 ### Reliable review comparison
 
 The rounds below this section are too small to decide whether the review bundle is worth using. This section defines the test that can. The bars were committed before any run they judge.

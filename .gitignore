@@ -22,3 +22,7 @@ test-results/
 .agent-test/
 tests/fixtures/efficacy/package-artifact.json
 tests/fixtures/efficacy/**/.cursor/
+
+# Private real-repository replay tasks and their snapshots.
+agent-suites/private/
+tests/fixtures/efficacy/real-replay/

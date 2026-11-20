@@ -19,6 +19,8 @@ test("agent-test catalog uses logical suites without a repeated default-project 
 		const suite = parts.slice(parts[0]?.startsWith("[") ? 2 : 1, -1).join(" › ");
 		suiteCounts.set(suite, (suiteCounts.get(suite) ?? 0) + 1);
 	}
+	// Replay tests come from a gitignored task file, so their count depends on the checkout.
+	suiteCounts.delete("Real-repository replay");
 
 	expect(output).not.toContain("[openai]");
 	expect(Object.fromEntries(suiteCounts)).toEqual({

@@ -10,6 +10,7 @@
 | `source-of-truth-conflict` | Can an agent apply the authority policy when documents disagree? |
 | `judge-calibration` | Does documentation judging follow final files rather than completion claims? |
 | `product-smoke` | Can an agent install and initialize the published package? |
+| `real-replay` | On merged changes from a real repository, does Skeleton help an agent name every file the change must edit, for fewer tokens? Tasks come from the gitignored `agent-suites/private/real-replay-tasks.json`; without it the suite defines no tests. |
 
 Every task has an individually declared test. Each efficacy task has its own `.spec.ts` file with explicit resources, prompt, correctness checks, and measurement assertions. A shared measurement helper repeats each test's callback and records correctness, errors, and token counts; it does not select tasks, launch agents, or judge results. Installation and staged-work preservation use direct assertions without a judge.
 
