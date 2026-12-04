@@ -124,7 +124,10 @@ skeleton route [path…]
 skeleton context <query> | --path <path> [--staged] [--max-chars=N]
 skeleton validate changed [--staged | --base <ref>] [paths…]
 skeleton review prepare [--staged | --base <ref>] [--paths=a,b] [--json] [--run]
+skeleton telemetry [on|off|status]
 ```
+
+**Telemetry.** Skeleton sends one anonymous usage event per command (command, flag names, timings, rule counts; never paths or file content). Turn it off with `DO_NOT_TRACK=1`, `SKELETON_TELEMETRY=0`, or `skeleton telemetry off`. See [telemetry](docs/telemetry.md) for every field.
 
 **Review prepare** prints one self-contained bundle for a reviewer with fresh context: a reviewer contract, paths that need a person (`[review] humanPaths`), documents to re-read and update, matching `REVIEW.md` guides, `AGENTS.md` without its agent context guide, and the diff. Any harness or CI step runs the review; Skeleton runs no model and approves nothing. Give the bundle as the prompt to the number of independent reviewers it prints on stderr (two, or one for a short prose-only change), with `--run` or new sessions, and act on every finding from any of them: in tests one review missed 2% of seeded defects and two missed 0.9%, at twice the tokens. Do not have the reviewer run the command itself. When the bundle arrived as command output in tests, reviewers often ignored its contract and redid the review from a raw diff at about three times the tokens. See [code review](docs/developer/review.md).
 
@@ -164,6 +167,7 @@ See [tiers](docs/tiers.md). Related work: [Toolbox](https://github.com/csark0812
 - [Audit rules](docs/developer/audit.md)
 - [Plugins](docs/developer/plugins.md)
 - [Authoring conventions](docs/authoring.md)
+- [Telemetry](docs/telemetry.md)
 
 ## Agent efficacy
 

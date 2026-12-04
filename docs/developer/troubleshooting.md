@@ -97,6 +97,10 @@ See [keeping documents current](doc-system.md#keeping-documents-current).
 
 **Fix:** Re-read the document against its sources and commit any correction, or raise `daysUntilStale` if the cadence is too tight. Warn-only unless `--strict`.
 
+## Telemetry in sandboxes, CI, or company machines
+
+Skeleton sends one anonymous usage event per command ([telemetry](../telemetry.md)). A blocked or slow network never fails a run: the send gives up after about 800 ms and prints nothing. To stop it, set `DO_NOT_TRACK=1` or `SKELETON_TELEMETRY=0` in the environment (CI job, hook, or agent sandbox), or run `skeleton telemetry off` once per machine. `SKELETON_TELEMETRY=log` prints the exact payload instead of sending it.
+
 ## Still stuck?
 
 - [Validation](validation.md) — routing and CI two-pass
