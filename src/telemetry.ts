@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 
 /** Write-only PostHog ingest key for the AI Tooling project. Safe to ship. */
-const DEFAULT_KEY = "phc_BSMicLC6je6vkuZdcNyTEm9ZkSJ8KsdDXLtFW8bfcsDJ";
+const DEFAULT_KEY = "phc_BSMicLC6je6vkuZdcNyTEm9ZkSJ8KsdDXLtFW8bfcsDJ"; // gitleaks:allow
 const DEFAULT_HOST = "https://us.i.posthog.com";
 const SEND_TIMEOUT_MS = 800;
 const DOCS_URL = "https://github.com/csark0812/skeleton/blob/main/docs/telemetry.md";
