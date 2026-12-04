@@ -80,7 +80,10 @@ describe("skeleton plugin session summary", () => {
 		const sent: { event: string; properties: Record<string, unknown> }[] = [];
 		await main({
 			stdin: () => JSON.stringify(input),
-			env: { XDG_CONFIG_HOME: tmp(), CLAUDE_PLUGIN_ROOT: "/cache/csark0812/skeleton/a1b2c3d4e5f6" },
+			env: {
+				XDG_CONFIG_HOME: tmp(),
+				CLAUDE_PLUGIN_ROOT: "/cache/csark0812/skeleton/a1b2c3d4e5f6-5e689e2b",
+			},
 			fetchImpl: async (_url: string, init: { body: string }) => {
 				sent.push(JSON.parse(init.body));
 				return { ok: true };
