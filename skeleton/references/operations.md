@@ -46,6 +46,7 @@ Bare `--fix` changes anchors and legacy SSOT markers; it never edits document pr
 | `build-plugin [--check]` | Build or verify plugin `.mjs` siblings. |
 | `validate changed [--staged] [--base <ref>]` | Validate changed paths and their owning papers. |
 | `review prepare [--staged \| --base <ref>] [--paths=a,b] [--json] [--run]` | Print a fresh-context review bundle; `--run` pipes it to `[review] command` once per planned reviewer, in parallel. |
+| `telemetry [on\|off\|status]` | Anonymous usage telemetry, on by default. `DO_NOT_TRACK=1` or `SKELETON_TELEMETRY=0` turns it off; fields in [telemetry](https://github.com/csark0812/skeleton/blob/main/docs/telemetry.md). |
 
 When `context` reports `changed-since-review`, it also prints an `action` line requiring the final document to be checked against the returned sources and every mismatch to be corrected before finishing.
 

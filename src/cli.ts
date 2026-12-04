@@ -9,6 +9,7 @@ import { runInit } from "./init/init.ts";
 import { parseInitArgs } from "./init/parse-args.ts";
 import { parseBuildPluginArgs, runBuildPlugin } from "./plugins/build.ts";
 import { parseReviewPrepareArgs, runReviewPrepare } from "./review/cli.ts";
+import { noteContextResult, reportRun, runTelemetryCommand } from "./telemetry.ts";
 import { runValidateChanged } from "./validate/changed.ts";
 import { runRoute } from "./validate/route.ts";
 
@@ -26,6 +27,7 @@ Commands:
   route [path…]                 print the lane card, or classify a path; no audit
   catalog [--check] [--strict]  write or check .skeleton/catalog.md (gitignored)
   context <query> | --path <path> [--staged] [--max-chars=N]
+  telemetry [on|off|status]     anonymous usage data (on by default; DO_NOT_TRACK=1 turns it off)
 Note: \`register\` and \`customize\` were removed.`);
 }
 
@@ -127,11 +129,15 @@ function handleContext(argv: string[]): number {
 	if (path && query.length) throw new Error("context: provide a query or --path <path>, not both");
 	if (maxChars !== undefined && (!Number.isInteger(maxChars) || maxChars <= 0))
 		throw new Error("context: --max-chars must be a positive integer");
-	process.stdout.write(
-		formatContext(
-			evaluateContext({ root: findRepoRoot(), path, query: query.join(" "), staged, maxChars }),
-		),
-	);
+	const result = evaluateContext({
+		root: findRepoRoot(),
+		path,
+		query: query.join(" "),
+		staged,
+		maxChars,
+	});
+	noteContextResult(result.documents.length > 0);
+	process.stdout.write(formatContext(result));
 	return 0;
 }
 
@@ -185,6 +191,8 @@ async function dispatchCommand(argv: string[]): Promise<number | null> {
 			return handleRemovedOverlay(command);
 		case "init":
 			return handleInit(rest);
+		case "telemetry":
+			return runTelemetryCommand(rest);
 		default:
 			return null;
 	}
@@ -200,6 +208,8 @@ async function main(): Promise<void> {
 		return;
 	}
 
+	const started = performance.now();
+	let errorClass: string | undefined;
 	try {
 		const exitCode = await dispatchCommand(argv);
 		if (exitCode === null) {
@@ -211,8 +221,15 @@ async function main(): Promise<void> {
 		process.exitCode = exitCode;
 	} catch (error) {
 		console.error(String(error));
+		errorClass = error instanceof Error ? error.constructor.name : typeof error;
 		process.exitCode = 1;
 	}
+	await reportRun({
+		argv,
+		exitCode: Number(process.exitCode ?? 0),
+		durationMs: performance.now() - started,
+		errorClass,
+	});
 }
 
 void main();

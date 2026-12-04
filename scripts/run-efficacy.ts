@@ -35,7 +35,8 @@ const result = spawnSync(
 	args,
 	{
 		stdio: "inherit",
-		env: { ...process.env, SKELETON_EFFICACY_RUNS: String(values.runs) },
+		// Benchmark runs are not real usage; sealed agent shells may still drop this variable.
+		env: { ...process.env, SKELETON_EFFICACY_RUNS: String(values.runs), SKELETON_TELEMETRY: "0" },
 	},
 );
 if (result.error) throw result.error;

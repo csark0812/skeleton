@@ -1,6 +1,7 @@
 import { refreshLocalCatalog } from "../catalog.ts";
 import { loadPlugins } from "../plugins/load.ts";
 import type { AuditResult, CatalogStatus } from "../result-types.ts";
+import { noteDiagnostics } from "../telemetry.ts";
 import { createContext } from "./core/context.ts";
 import { applyFixes, fixKindsForOnly, parseFixKinds } from "./core/fix.ts";
 import type { FileSource } from "./core/repo-files.ts";
@@ -280,6 +281,7 @@ export async function evaluateAudit(options: AuditCliOptions): Promise<AuditResu
 }
 
 export function printAuditResult(result: AuditResult, json: boolean): number {
+	noteDiagnostics(result.diagnostics, result.scope.fileCount);
 	if (json) {
 		console.log(JSON.stringify(result, null, 2));
 		return result.exitCode;

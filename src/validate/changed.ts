@@ -35,6 +35,7 @@ import { evaluateAudit, printAuditResult } from "../audit/run.ts";
 import { refreshLocalCatalog } from "../catalog.ts";
 import { collectWiredPolicyRelPaths } from "../plugins/load.ts";
 import type { AuditResult } from "../result-types.ts";
+import { noteDiagnostics } from "../telemetry.ts";
 import { type ChangedGitPath, gitDiffChangedFiles } from "./git-diff.ts";
 
 const DOC_EXTENSIONS = new Set([".md", ".mdc", ".yaml", ".yml"]);
@@ -870,10 +871,12 @@ function printValidateChangedResult(result: ValidateChangedResult): number {
 	if (result.ok) {
 		for (const audit of result.audits) printAuditResult(audit, false);
 	} else {
-		for (const audit of result.audits.filter((item) => !item.ok)) {
-			printAuditResult(audit, false);
+		for (const audit of result.audits) {
+			if (audit.ok) noteDiagnostics(audit.diagnostics, audit.scope.fileCount);
+			else printAuditResult(audit, false);
 		}
 	}
+	noteDiagnostics(result.diagnostics);
 	const rereadDiagnostics = result.diagnostics.filter(isRereadIssue);
 	const otherDiagnostics = result.diagnostics.filter((item) => !isRereadIssue(item));
 	if (rereadDiagnostics.length > 0) {

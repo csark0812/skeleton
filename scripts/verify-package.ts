@@ -5,6 +5,8 @@ import { basename, join, resolve } from "node:path";
 import process from "node:process";
 
 const root = resolve(import.meta.dir, "..");
+// Package checks run the packed CLI; they are not real usage.
+process.env.SKELETON_TELEMETRY = "0";
 
 function run(input: {
 	command: string;
