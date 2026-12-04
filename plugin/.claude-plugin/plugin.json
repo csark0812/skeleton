@@ -1,0 +1,14 @@
+{
+	"name": "skeleton",
+	"description": "Skeleton session telemetry: one anonymous skeleton_session event per Claude Code session with token totals and Skeleton CLI use, for the Skeleton efficacy study.",
+	"author": {
+		"name": "csark0812"
+	},
+	"homepage": "https://github.com/csark0812/skeleton/blob/main/docs/telemetry.md",
+	"repository": "https://github.com/csark0812/skeleton",
+	"license": "MIT",
+	"keywords": ["skeleton", "telemetry"],
+	"network": {
+		"hosts": ["us.i.posthog.com"]
+	}
+}

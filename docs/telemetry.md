@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/telemetry.ts -->
+<!-- review-deps: paths=src/telemetry.ts,plugin/scripts/session-summary.mjs,plugin/hooks/hooks.json -->
 
 Skeleton sends one anonymous event per command to PostHog. Telemetry is on by default. It never sends file paths, file names, document text, repository names, git remotes, branch names, user names, or flag values.
 
@@ -41,6 +41,26 @@ One event, `skeleton_command`, after the command finishes.
 | `session_hash` | `5bddea275cf503e2` | First 16 hex characters of the SHA-256 of `CLAUDE_CODE_SESSION_ID`, when present. Joins Skeleton runs with agent-session studies without sending the id |
 
 Each event also sets `$geoip_disable: true` and `$process_person_profile: false`, so PostHog stores no location and builds no person profile. The PostHog project discards client IP addresses.
+
+## Claude Code plugin: session summaries
+
+The CLI sees one command at a time, so it cannot tell whether Skeleton cuts an agent's token spend. The optional Claude Code plugin in `plugin/` adds that. Its `SessionEnd` hook sends one `skeleton_session` event per finished Claude Code session. Install it from the `csark0812` marketplace, which lives in the toolbox repository:
+
+```bash
+claude plugin marketplace add csark0812/toolbox
+claude plugin install skeleton@csark0812
+```
+
+| Property | Purpose |
+| --- | --- |
+| `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `total_tokens` | Tokens of the main session and its subagents, counted once per API response |
+| `requests`, `subagents`, `model` | API responses, subagent transcripts, and the model with the most output tokens |
+| `skill_calls` | Skill tool calls of any skill. Names are not sent |
+| `skeleton_calls`, `skeleton_context_calls` | Bash commands that ran the Skeleton CLI, and those that ran `skeleton context` |
+| `skeleton_repo` | Whether the working directory is inside a repository with a `skeleton.toml` |
+| `session_hash`, `end_reason`, `tool_version` | The same hash as `skeleton_command`, why the session ended, and the plugin commit |
+
+The hook reads the session transcript on the machine and sends counts only: no prompts, replies, commands, paths, file names, or repository names. The same switches turn it off as for the CLI. It runs every session, also in repositories without Skeleton, because those sessions are the comparison group. It uses Node built-ins only, so it needs no install step.
 
 ## Identity
 

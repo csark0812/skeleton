@@ -1,0 +1,114 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+// @ts-expect-error plain ESM hook script without type declarations
+import { main, summarize, telemetryOn } from "../../plugin/scripts/session-summary.mjs";
+
+let dirs: string[] = [];
+afterEach(() => {
+	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+	dirs = [];
+});
+function tmp(): string {
+	const dir = mkdtempSync(join(tmpdir(), "skel-plugin-"));
+	dirs.push(dir);
+	return dir;
+}
+
+const usage = { input_tokens: 5, output_tokens: 7, cache_read_input_tokens: 11 };
+function assistant(
+	id: string,
+	model: string,
+	content: unknown[] = [],
+	use: object = usage,
+): string {
+	return `${JSON.stringify({ type: "assistant", message: { id, model, content, usage: use } })}\n`;
+}
+const bash = (command: string) => [{ type: "tool_use", name: "Bash", input: { command } }];
+
+/** A session in a Skeleton repo: two context calls in one split response, a subagent, an error note. */
+function fixture(): { input: Record<string, string>; repo: string } {
+	const dir = tmp();
+	const repo = join(dir, "repo");
+	mkdirSync(join(repo, ".git"), { recursive: true });
+	mkdirSync(join(repo, "src"));
+	writeFileSync(join(repo, "skeleton.toml"), "");
+	const transcript = join(dir, "s1.jsonl");
+	writeFileSync(
+		transcript,
+		assistant("m1", "claude-test", bash('npx --no-install skeleton context "export bug"')) +
+			assistant("m1", "claude-test", bash("bun src/cli.ts route")) +
+			assistant("m2", "claude-test", [{ type: "tool_use", name: "Skill", input: { skill: "x" } }]) +
+			assistant("e1", "<synthetic>", [], { input_tokens: 0, output_tokens: 0 }),
+	);
+	mkdirSync(join(dir, "s1", "subagents"), { recursive: true });
+	writeFileSync(
+		join(dir, "s1", "subagents", "agent-a1.jsonl"),
+		assistant("s1", "claude-small", [], { input_tokens: 100, output_tokens: 1 }),
+	);
+	return {
+		repo,
+		input: {
+			session_id: "abc",
+			transcript_path: transcript,
+			cwd: join(repo, "src"),
+			reason: "other",
+		},
+	};
+}
+
+describe("skeleton plugin session summary", () => {
+	it("sums tokens once per response, with subagents, and counts Skeleton calls", async () => {
+		const { input } = fixture();
+		expect(await summarize(input)).toMatchObject({
+			requests: 3,
+			input: 110,
+			output: 15,
+			cacheRead: 22,
+			model: "claude-test",
+			subagents: 1,
+			skillCalls: 1,
+			skeletonCalls: 1,
+			skeletonContextCalls: 1,
+			skeletonRepo: true,
+		});
+	});
+
+	it("sends one skeleton_session event without paths, with the CLI's session hash", async () => {
+		const { input, repo } = fixture();
+		const sent: { event: string; properties: Record<string, unknown> }[] = [];
+		await main({
+			stdin: () => JSON.stringify(input),
+			env: {
+				XDG_CONFIG_HOME: tmp(),
+				CLAUDE_PLUGIN_ROOT: "/cache/csark0812/skeleton/a1b2c3d4e5f6-5e689e2b",
+			},
+			fetchImpl: async (_url: string, init: { body: string }) => {
+				sent.push(JSON.parse(init.body));
+				return { ok: true };
+			},
+		});
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.event).toBe("skeleton_session");
+		expect(sent[0]?.properties).toMatchObject({
+			tool: "skeleton",
+			tool_version: "a1b2c3d",
+			total_tokens: 147,
+			skeleton_repo: true,
+			session_hash: "ba7816bf8f01cfea",
+		});
+		expect(JSON.stringify(sent[0])).not.toContain(repo);
+	});
+
+	it("honors the CLI's off switches", () => {
+		expect(telemetryOn({ DO_NOT_TRACK: "1" })).toBe(false);
+		expect(telemetryOn({ SKELETON_TELEMETRY: "0" })).toBe(false);
+		expect(telemetryOn({ NODE_ENV: "test" })).toBe(false);
+		const config = tmp();
+		mkdirSync(join(config, "skeleton"));
+		writeFileSync(join(config, "skeleton", "telemetry.json"), '{"enabled":false}');
+		expect(telemetryOn({ XDG_CONFIG_HOME: config })).toBe(false);
+		expect(telemetryOn({ XDG_CONFIG_HOME: tmp() })).toBe(true);
+	});
+});
