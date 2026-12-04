@@ -6,6 +6,17 @@
 
 These tests measure how often each side completes the task correctly and whether Skeleton reduces median agent tokens for matched successful work. Each paired task runs as one comparison by default without Skeleton and with the current packaged Skeleton default initialization. This is a diagnostic smoke test, not a reliability sample; use `--runs N` for repeated comparisons. One-pair runs record efficiency evidence but do not assert the repeated-sample 35% qualification; repeated runs retain that gate on four substantive tasks. The one-command outdated-doc lookup, production-JavaScript task, and four other package-tradeoff tasks require correctness without savings. The stale-doc-reference rename and the edit beside a narrowed dependency also fail when Skeleton's median tokens exceed the baseline's. The staged-endpoint qualification requires Skeleton to be correct in every run and at least 60% matched correct pairs. Turns, tool calls, and time remain diagnostic tradeoffs. One repeated result is evidence, not proof of a consistent improvement.
 
+## Where the evidence stands
+
+This summary points to the sections below. Read them for the conditions of each number.
+
+| Claim | Evidence | Open limits |
+| --- | --- | --- |
+| `skeleton context` cuts tokens | 49% to 64% fewer median tokens on four gated `gpt-5.6-luna` tasks, five pairs each ([Current qualification](#current-qualification)). 19% to 33% fewer with Claude Code on the two stale-doc-reference tasks | On those same stale-doc tasks, `gpt-5.6-luna` used 33% to 39% more, because it reread files the packet returned whole ([gate](#stale-doc-reference-token-gate)). All repositories are small, synthetic, or reduced history |
+| The review bundle finds more defects | Under the current contract, 98.0% of 460 seeded-defect checks against 51.7% for a bare diff, a recall win on all six fixtures, and no misses on the one fixture never used for tuning ([`final2`](#the-announced-change-first-pilot-announced-first-then-study-final2)) | One model (`gpt-5.6-luna`), one harness, one day. The contract was tuned over about ten pilots on five of the six fixtures. Tokens are 0.36 to 1.20 times the bare diff's |
+| The code-regression miss is fixed | Before the `decision` severity, bundle reviewers named the `real` regression in 11 of 49 runs against 41 of 50. Under `final2`, 19 or more of 20 on `real` and 17 of 20 on `heldout2` | Same as the row above |
+| Skeleton helps in real work | Not measured yet. `skeleton_session` events started on 2026-12-04 ([telemetry.md](../telemetry.md#claude-code-plugin-session-summaries)) | Observational, not randomized: sessions in Skeleton repositories differ from others in more than Skeleton |
+
 ## Current qualification
 
 On 2026-09-26, four gated OpenAI comparisons passed with agent-test and agent-harness 2.0.7. Each used five paired attempts with the pinned `gpt-5.6-luna` agent and judge settings, global skills disabled, and efficiency restricted to matched correct work. The first three evaluated packed Skeleton SHA-1 `f429de80e750bbc100f5ba4100f3d10c884547ee`; the PostPrint-shaped comparison evaluated the subsequent documentation-only repack, SHA-1 `3b4df4d65ed8928b652033562f6fbb03d7fafcc7`, with the same runtime bundle. On this benchmark, installing Skeleton reduced median agent tokens by at least 49.1%, exceeding the 35% qualification in every gated task.

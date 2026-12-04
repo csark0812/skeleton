@@ -21,6 +21,11 @@ const SEND_TIMEOUT_MS = 1500;
 const MAX_LINE = 16 << 20;
 const SKELETON_CALL = /(?:^|[\s;&|(/])skeleton(?:\.ts)?\s+[a-z]/;
 const SKELETON_CONTEXT = /(?:^|[\s;&|(/])skeleton(?:\.ts)?\s+context\b/;
+const GIT_COMMIT = /(?:^|[\s;&|(])git\s+(?:-C\s+\S+\s+)?commit\b/;
+const SHELL_SEARCH = /(?:^|[\s;&|(])(?:rg|grep|ag|find|git\s+grep)\s/;
+const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+/** Packet lines that name a file the context packet returned: `<kind>\t<path>[\t...]`. */
+const PACKET_FILE = /^(document|source|test|stale-document)\t([^\t\n]+)(\twhole-file)?/gm;
 /** Bench, judge and harness sessions are synthetic work, not real use. */
 const BENCH_PATH =
 	/agent-harness-(?:seal|claude|openai)-|skill-bench-judge-|bench-workspace-|\.agent-test\/executions\/|agent-test-executions|toolbox-bench/;
@@ -49,7 +54,8 @@ async function* records(path) {
 		crlfDelay: Number.POSITIVE_INFINITY,
 	});
 	for await (const line of lines) {
-		if (!line || line.length > MAX_LINE || !line.includes('"assistant"')) continue;
+		if (!line || line.length > MAX_LINE) continue;
+		if (!(line.includes('"assistant"') || line.includes('"tool_result"'))) continue;
 		try {
 			yield JSON.parse(line);
 		} catch {
@@ -83,22 +89,84 @@ function countUsage(record, totals, seen) {
 const toolUses = (content) =>
 	Array.isArray(content) ? content.filter((block) => block?.type === "tool_use") : [];
 
-function countTools(content, totals) {
-	for (const block of toolUses(content)) {
-		if (block.name === "Skill") totals.skillCalls += 1;
-		if (block.name !== "Bash") continue;
-		const command = String(block.input?.command ?? "");
-		totals.skeletonCalls += Number(SKELETON_CALL.test(command));
-		totals.skeletonContextCalls += Number(SKELETON_CONTEXT.test(command));
+const resultText = (content) =>
+	typeof content === "string"
+		? content
+		: Array.isArray(content)
+			? content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n")
+			: "";
+
+/**
+ * What one transcript's context packets returned, so later reads of the same files can be counted.
+ * Reading a returned file again is the cost seen in the lab (efficacy.md, stale-doc-reference gate).
+ */
+function packetState() {
+	return { pending: new Set(), files: new Set(), wholeFiles: new Set(), seen: false };
+}
+
+function returnedFile(packet, filePath) {
+	const path = String(filePath ?? "").replaceAll("\\", "/");
+	for (const file of packet.files) if (path === file || path.endsWith(`/${file}`)) return file;
+	return null;
+}
+
+function countRead(block, totals, packet) {
+	const file = returnedFile(packet, block.input?.file_path);
+	if (!file) return;
+	totals.contextRereads += 1;
+	totals.contextWholeFileRereads += Number(packet.wholeFiles.has(file));
+}
+
+/** After an edit, reading the file again is no longer a reread of what the packet returned. */
+function countEdit(block, totals, packet) {
+	totals.editCalls += 1;
+	packet.files.delete(returnedFile(packet, block.input?.file_path ?? block.input?.notebook_path));
+}
+
+function countBash(block, totals, packet) {
+	const command = String(block.input?.command ?? "");
+	const context = SKELETON_CONTEXT.test(command);
+	totals.skeletonCalls += Number(SKELETON_CALL.test(command));
+	totals.skeletonContextCalls += Number(context);
+	totals.commitCalls += Number(GIT_COMMIT.test(command));
+	if (context && block.id) packet.pending.add(block.id);
+	else if (packet.seen) totals.searchesAfterContext += Number(SHELL_SEARCH.test(command));
+}
+
+function countTool(block, totals, packet) {
+	totals.toolCalls += 1;
+	if (EDIT_TOOLS.has(block.name)) countEdit(block, totals, packet);
+	if (block.name === "Skill") totals.skillCalls += 1;
+	else if (block.name === "Bash") countBash(block, totals, packet);
+	else if (block.name === "Read") countRead(block, totals, packet);
+	else if (packet.seen && (block.name === "Grep" || block.name === "Glob"))
+		totals.searchesAfterContext += 1;
+}
+
+/** Record the files a `skeleton context` result returned. Paths only stay on this machine. */
+function readPacket(block, totals, packet) {
+	if (!packet.pending.delete(block.tool_use_id)) return;
+	packet.seen = true;
+	for (const [, , path, whole] of resultText(block.content).matchAll(PACKET_FILE)) {
+		if (!packet.files.has(path)) totals.contextFiles += 1;
+		packet.files.add(path);
+		if (whole) packet.wholeFiles.add(path);
 	}
+}
+
+function countResults(content, totals, packet) {
+	if (!Array.isArray(content) || packet.pending.size === 0) return;
+	for (const block of content) if (block?.type === "tool_result") readPacket(block, totals, packet);
 }
 
 async function tally(path, totals) {
 	const seen = new Set();
+	const packet = packetState();
 	for await (const record of records(path)) {
+		if (record.type === "user") countResults(record.message?.content, totals, packet);
 		if (record.type !== "assistant") continue;
 		countUsage(record, totals, seen);
-		countTools(record.message?.content, totals);
+		for (const block of toolUses(record.message?.content)) countTool(block, totals, packet);
 	}
 }
 
@@ -135,6 +203,13 @@ export async function summarize(input) {
 		skillCalls: 0,
 		skeletonCalls: 0,
 		skeletonContextCalls: 0,
+		toolCalls: 0,
+		editCalls: 0,
+		commitCalls: 0,
+		contextFiles: 0,
+		contextRereads: 0,
+		contextWholeFileRereads: 0,
+		searchesAfterContext: 0,
 	};
 	const agents = subagents(input.transcript_path);
 	for (const path of [input.transcript_path, ...agents]) await tally(path, totals);
@@ -186,6 +261,13 @@ export function sessionEvent(input, summary, env = process.env) {
 			skill_calls: summary.skillCalls,
 			skeleton_calls: summary.skeletonCalls,
 			skeleton_context_calls: summary.skeletonContextCalls,
+			tool_calls: summary.toolCalls,
+			edit_calls: summary.editCalls,
+			commit_calls: summary.commitCalls,
+			context_files: summary.contextFiles,
+			context_rereads: summary.contextRereads,
+			context_whole_file_rereads: summary.contextWholeFileRereads,
+			searches_after_context: summary.searchesAfterContext,
 			skeleton_repo: summary.skeletonRepo,
 			$geoip_disable: true,
 			$process_person_profile: false,
