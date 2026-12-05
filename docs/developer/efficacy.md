@@ -645,7 +645,7 @@ On Claude Code no Skeleton run ran code or wrote files, against every `real` run
 
 **Frozen before any run, 2026-12-05.** Twenty pairs per round, under `--study=document-text`. On Claude Code (`--host=claude`), rounds `real`, `heldout`, `heldout2`, and `heldout3`: every round's token ratio below its `final2-claude` estimate (1.56, 1.44, 2.00, 2.46), and every seeded defect in at least 18 of 20 Skeleton runs. On `gpt-5.6-luna`, rounds `payments`, `notifications`, `real`, `heldout`, and `heldout2`: every seeded defect in at least 18 of 20 Skeleton runs, and every recall difference above zero. The iteration improves the Claude target if every Claude round passes, even with ratios above 1.0. If both hosts pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each. If either fails, the change is reverted and the result recorded here.
 
-**Result, 2026-12-05: failed on Claude Code, change reverted.** Session 40, twenty pairs per round, run 7:37 to 8:04 PM Pacific on 2026-12-04.
+**Result, 2026-12-05: failed on Claude Code, change reverted.** Session 40, twenty pairs per round, run 6:37 to 7:04 PM Pacific on 2026-12-04.
 
 | Round | Claude Code token ratio (`final2-claude`) | Recall difference | Skeleton defects below 18 of 20 |
 | --- | ---: | ---: | --- |
