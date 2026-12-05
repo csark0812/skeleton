@@ -505,6 +505,18 @@ The owner asked for a loop: change Skeleton, rerun, and repeat until it passes t
 
 **Scheduling.** Codex runs go any time. Claude Code runs go between 8 AM and 10 PM Pacific, because toolbox's loop uses the same subscription overnight.
 
+### Context iteration 1: a `complete` line at the end of the packet (pilot `context-complete`)
+
+**Question.** `gpt-5.6-luna` rereads files the packet returned whole, although the `AGENTS.md` guide says not to. In the review studies, an instruction worked once it was part of what the reviewer received, not a separate guide. Does one line at the end of the packet stop the rereads? When nothing was omitted, the packet now ends with `complete`, the whole-file paths, and: "These files are returned whole above, as they are now on disk. Reading, searching, or listing them again returns the same text. Edit from this packet." Nothing else changes.
+
+**Frozen before any run.** Harness and model are unchanged since the stale-doc gate was last run, except that agent-test and agent-harness are now 3.0.0. So the unchanged package runs first.
+
+1. **Control:** `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 3` on the package from `main`. If it now passes on `gpt-5.6-luna`, the reread problem is gone on 3.0.0, the pilot does not run, and that is recorded here.
+2. **Pilot:** the same command with this change. It passes only if both stale-doc-reference tests pass their gate on `gpt-5.6-luna`: every run correct, and Skeleton's median tokens at most the baseline's. Reads of returned files are counted from the traces and reported.
+3. **Held-out confirmation,** only if the pilot passes: the four gated qualification tasks on `gpt-5.6-luna`, five pairs each, each keeping a 35% reduction, and the two stale-doc-reference tests on Claude Code, three pairs each, still passing.
+
+If any step fails, the line is removed and the result is recorded here.
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
