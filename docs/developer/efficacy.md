@@ -45,6 +45,8 @@ On 2026-12-05 the four gated qualification tasks ran again on `gpt-5.6-luna`, fi
 
 The pattern matches the stale-doc-reference tests. Skeleton runs that answer or edit from the packet cost 24k to 38k tokens, under half the baseline's 64k to 84k. Runs that then print or search the returned files with `sed` or `rg` cost about as much as the baseline. On the September harness every Skeleton run worked from the packet. The deleted-file task needs a sandbox that lets its Git fixture start before it can score again, and the realtime task's judge needs a fix for the misread path.
 
+**Harness comparison, 2026-12-05** (`59f719b3-8ec6-4a4d-ae27-3ed3ce8f728a`). Find billing rules ran again with agent-test and agent-harness pinned to 2.0.7, five pairs, the same evening. Skeleton's median was 26,572 against 67,269 (−60.5%), but one Skeleton answer called the rollout flag "active", which the evidence does not show, so the test failed on correctness. A run that answers from one packet costs about 25k on both versions; the median depends on how many runs stop there (3 of 5 on 2.0.7, 1 of 5 on 3.0.0). On 3.0.0, two runs explored the repository first and called `skeleton context` last. The agent's prompt, `AGENTS.md`, and packet are the same on both versions. 3.0.0 changes the sandbox (a permission profile that denies temporary directories) and runs `npx` through a wrapper; no Skeleton call hit a denial. Five pairs cannot separate a harness effect from run-to-run variation.
+
 ### Stale-doc-reference token gate
 
 On 2026-10-27 the two stale-doc-reference tests ran three paired attempts per host. Every run was correct on both sides. They fail when Skeleton's median tokens over matched correct pairs exceed control's.
