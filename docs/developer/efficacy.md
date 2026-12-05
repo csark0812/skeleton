@@ -588,6 +588,13 @@ Every run was correct on both sides. A rereading run prints the whole-file sourc
 Every run was correct on both sides. On the rename test, rereads did not change: the same `sed` of the returned files and `package.json` right after the packet, and an `rg` for both names. Neither an instruction at the end of the packet nor a familiar file view stops `gpt-5.6-luna` from checking a rename against the repository itself. Two context iterations in a row have not improved the target.
 
 
+### Context iteration 3: git facts once per request (pilot `git-once`)
+
+**Question.** The ten-pair harness comparison traced the lost savings on agent-harness 3.0.0 to slow git calls in its sandbox (see "Cause found" above). Does a `context` packet that takes three git calls instead of thirteen bring back the 3.0.0 results? The change is in commit `e6759b4`; the packet's text does not change. The diagnosis used Find billing rules, so this pilot treats that task as a development task too.
+
+**Frozen before the run, 2026-12-05.** First, five timings of `npx --no-install skeleton context "billing rules"` in the 3.0.0 sandbox (`codex sandbox` with the agent-test profile) on the package-head fixture: the median must be under 5 seconds. Then, on `gpt-5.6-luna` with agent-harness 3.0.0, `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 10` and Find billing rules with ten pairs. The pilot passes only if both stale-doc-reference tests pass their gate (every run correct, Skeleton's median at most the baseline's) and Find billing rules reduces median tokens by at least 35%. If it passes, the confirmation runs the other three gated qualification tasks and the PostPrint-shaped task on `gpt-5.6-luna` (five pairs each, 35% reduction each), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate). If any step fails, the change stays, because it returns the same packet faster, and the result is recorded here.
+
+
 
 
 ### Review iteration 1: whole functions in the diff (pilot `function-context`)
