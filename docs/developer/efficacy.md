@@ -47,6 +47,8 @@ The pattern matches the stale-doc-reference tests. Skeleton runs that answer or 
 
 **Harness comparison, 2026-12-05** (`59f719b3-8ec6-4a4d-ae27-3ed3ce8f728a`). Find billing rules ran again with agent-test and agent-harness pinned to 2.0.7, five pairs, the same evening. Skeleton's median was 26,572 against 67,269 (−60.5%), but one Skeleton answer called the rollout flag "active", which the evidence does not show, so the test failed on correctness. A run that answers from one packet costs about 25k on both versions; the median depends on how many runs stop there (3 of 5 on 2.0.7, 1 of 5 on 3.0.0). On 3.0.0, two runs explored the repository first and called `skeleton context` last. The agent's prompt, `AGENTS.md`, and packet are the same on both versions. 3.0.0 changes the sandbox (a permission profile that denies temporary directories) and runs `npx` through a wrapper; no Skeleton call hit a denial. Five pairs cannot separate a harness effect from run-to-run variation.
 
+**Ten-pair harness comparison, 2026-12-05**, back to back on Find billing rules with `gpt-5.6-luna`. On 3.0.0 (`0ef53ed7-14d7-469a-905d-2195f7968530`, run first) the test failed: Skeleton's median was 67,626 against 64,055 (+5.6%). On 2.0.7 (`2f0d4798-03dc-4156-bb0f-700423b08f58`, run straight after) it passed: 26,531 against 68,479 (−61.3%). All forty answers were correct. On 2.0.7, 6 of 10 Skeleton runs answered from one packet and none explored first; on 3.0.0, none answered from one packet, 6 explored before calling `skeleton context`, 4 called it twice, and 8 searched after it. The recorded result of the first call is the full packet with exit 0 on both versions. In one 3.0.0 run the agent wrote that the context command "is not producing a packet and appears to hang", and the runs that called it twice reran it to check its exit status. So this is a harness effect, not model drift. The cause is not proven. 3.0.0 runs `npx` through a wrapper with `NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main`, and the inference is that the wrapper or the sandbox profile delays the packet until Codex has returned to the model. The next check is to time `npx --no-install skeleton context` in a 3.0.0 sealed workspace. Until then, context results on 3.0.0 measure the harness as much as Skeleton.
+
 ### Stale-doc-reference token gate
 
 On 2026-10-27 the two stale-doc-reference tests ran three paired attempts per host. Every run was correct on both sides. They fail when Skeleton's median tokens over matched correct pairs exceed control's.
@@ -642,6 +644,19 @@ On Claude Code no Skeleton run ran code or wrote files, against every `real` run
 **Change.** The bundle shows each listed document's text with line numbers, up to 400 lines per document, under "Document: <path>". The contract sentence that points at that list adds: "Their text follows, with line numbers: cite those numbers, and do not open the documents again." Nothing else changes; the `no-experiments` sentence stays removed.
 
 **Frozen before any run, 2026-12-05.** Twenty pairs per round, under `--study=document-text`. On Claude Code (`--host=claude`), rounds `real`, `heldout`, `heldout2`, and `heldout3`: every round's token ratio below its `final2-claude` estimate (1.56, 1.44, 2.00, 2.46), and every seeded defect in at least 18 of 20 Skeleton runs. On `gpt-5.6-luna`, rounds `payments`, `notifications`, `real`, `heldout`, and `heldout2`: every seeded defect in at least 18 of 20 Skeleton runs, and every recall difference above zero. The iteration improves the Claude target if every Claude round passes, even with ratios above 1.0. If both hosts pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each. If either fails, the change is reverted and the result recorded here.
+
+**Result, 2026-12-05: failed on Claude Code, change reverted.** Session 40, twenty pairs per round, run 6:37 to 7:04 PM Pacific on 2026-12-04.
+
+| Round | Claude Code token ratio (`final2-claude`) | Recall difference | Skeleton defects below 18 of 20 |
+| --- | ---: | ---: | --- |
+| `real` | 2.17 (1.91 to 2.47) (1.56), fails | +3.3 (0.0 to 8.3) | none |
+| `heldout` | 1.52 (1.29 to 1.78) (1.44), fails | +5.0 (0.0 to 10.0) | none |
+| `heldout2` | 1.51 (1.34 to 1.70) (2.00) | +1.7 (0.0 to 5.0) | none |
+| `heldout3` | 1.55 (1.21 to 1.98) (2.46), 19 pairs | 0.0 (0.0 to 0.0) | none |
+
+Every seeded defect was found in every scored Skeleton run. On `heldout3`, one Skeleton run built a scratch experiment and listed the Bun install cache outside the sealed workspace; the harness stopped it with a workspace escape, so that round has nineteen pairs. `real` got more expensive, not cheaper: its listed documents are long, and their text is part of every turn's prompt. The `gpt-5.6-luna` half was already running and is recorded below when it ends; it cannot change the result. Executions: `c07b08f5`, `60fa5470`, `4e9d2d56`, `6de6c416`.
+
+**Review loop stopped, 2026-12-05.** Iterations 1 to 3 did not improve the Claude Code cost target, which meets the stop rule. The loop waits for the owner.
 
 ### Seeded-defect review
 

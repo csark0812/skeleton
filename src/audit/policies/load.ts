@@ -1,16 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, extname, join } from "node:path";
 import Ajv from "ajv";
 import { parse as parseYaml } from "yaml";
+import { moduleDirectory } from "../../module-dir.ts";
 import { matchesGlobScope } from "../core/shared.ts";
 import type { MatchedPolicyEntry, PolicyEntry, PolicyFile, PolicyFileYaml } from "./types.ts";
 
 const SCHEMA_CANDIDATES = [
 	// src/audit/policies/load.ts → ../../../schemas
-	join(dirname(fileURLToPath(import.meta.url)), "../../../schemas/policy-file.schema.json"),
+	join(moduleDirectory(import.meta.url), "../../../schemas/policy-file.schema.json"),
 	// dist/cli.js → ../schemas
-	join(dirname(fileURLToPath(import.meta.url)), "../schemas/policy-file.schema.json"),
+	join(moduleDirectory(import.meta.url), "../schemas/policy-file.schema.json"),
 ];
 
 function resolvePolicySchemaPath(): string {

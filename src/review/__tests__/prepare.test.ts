@@ -79,18 +79,11 @@ describe("review prepare", () => {
 		expect(bundle.changedPaths).toEqual(["src/billing/charge.ts"]);
 		expect(bundle.reviewGuides.map((guide) => guide.path)).toEqual(["docs/billing/REVIEW.md"]);
 		expect(bundle.documentsToReread).toEqual([
-			{
-				path: "docs/billing.md",
-				changed: ["src/billing/charge.ts"],
-				text: expect.any(String),
-			},
+			{ path: "docs/billing.md", changed: ["src/billing/charge.ts"] },
 		]);
 		expect(bundle.humanReviewRequired).toEqual([]);
 		const text = formatReviewBundle(bundle);
 		expect(text).toContain("## Reviewer contract");
-		// The reviewer cites the document's lines from the bundle instead of opening it.
-		expect(text).toContain("## Document: docs/billing.md");
-		expect(text).toMatch(/\n1\t# Billing/);
 		// A change to documented behavior is the author's call, so the reviewer marks it, not judges it.
 		expect(text).toContain(
 			"- decision: the diff changes behavior that a document promises, and only the author knows whether that was meant.",
@@ -122,7 +115,7 @@ describe("review prepare", () => {
 		write(root, "src/billing/charge.ts", "export const retries = 2;\n");
 		git(root, ["commit", "-q", "-am", "retry twice"]);
 		expect((await prepareReview({ root, base: "main" })).documentsToReread).toEqual([
-			{ path: "docs/billing.md", changed: ["src/billing/charge.ts"], text: expect.any(String) },
+			{ path: "docs/billing.md", changed: ["src/billing/charge.ts"] },
 		]);
 		write(
 			root,
