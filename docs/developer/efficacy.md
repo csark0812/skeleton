@@ -635,6 +635,14 @@ On Claude Code every seeded defect was found in 10 of 10 Skeleton runs; on `gpt-
 On Claude Code no Skeleton run ran code or wrote files, against every `real` run in `final2-claude`, and three of four rounds got cheaper. Skeleton reviewers still made more tool calls than the bare diff (6.5 to 10 against 3 to 6). One Claude Code `real` run failed on a workspace escape in the harness (a `Grep` outside the sealed workspace), so `real` has nine pairs. On `gpt-5.6-luna`, the sentence may also have cut checks that found the `heldout2` regression and stale document; that is an inference from the counts, not from traces. Executions: Claude `0eb49f41`, `4c91b0ce`, `c2f13f21`, `3d50a4ad`; luna `a2f81e42`, `635fb2d5`, `b1a1e851`, `22afba34`, `61764597`.
 
 
+### Review iteration 3: document text in the bundle (pilot `document-text`)
+
+**Why.** In `final2-claude` and `no-experiments`, Skeleton reviewers on Claude Code made more tool calls than bare-diff reviewers, and each call rereads the cached prompt. Part of those calls open or grep the documents under "Documents the author must re-read and update" to find a line to cite, because the bundle lists only their paths.
+
+**Change.** The bundle shows each listed document's text with line numbers, up to 400 lines per document, under "Document: <path>". The contract sentence that points at that list adds: "Their text follows, with line numbers: cite those numbers, and do not open the documents again." Nothing else changes; the `no-experiments` sentence stays removed.
+
+**Frozen before any run, 2026-12-05.** Twenty pairs per round, under `--study=document-text`. On Claude Code (`--host=claude`), rounds `real`, `heldout`, `heldout2`, and `heldout3`: every round's token ratio below its `final2-claude` estimate (1.56, 1.44, 2.00, 2.46), and every seeded defect in at least 18 of 20 Skeleton runs. On `gpt-5.6-luna`, rounds `payments`, `notifications`, `real`, `heldout`, and `heldout2`: every seeded defect in at least 18 of 20 Skeleton runs, and every recall difference above zero. The iteration improves the Claude target if every Claude round passes, even with ratios above 1.0. If both hosts pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each. If either fails, the change is reverted and the result recorded here.
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
