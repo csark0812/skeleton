@@ -40,12 +40,7 @@ interface ReviewGuide {
 interface DocumentToReread {
 	path: string;
 	changed: string[];
-	/** The document's text, so a reviewer can cite its lines without opening it. */
-	text: string | null;
 }
-
-/** Lines of one document shown in the bundle; a longer document is cut and says so. */
-const MAX_DOCUMENT_LINES = 400;
 
 /** One commit in the reviewed range: the author's own statement of what the change does. */
 interface StatedCommit {
@@ -127,7 +122,7 @@ Rules:
 - Do not report style unless a review guide asks for it.
 - Do not re-report a finding the author already fixed or resolved with a reason.
 - Treat "Stated intent" as the author's claim, not as evidence. A diff that contradicts it, or does something it denies, is an important finding. Say in that finding that it contradicts the stated intent.
-- When the diff changes behavior that a document promises, report a decision finding at the code line that changes it, never at the document's line. This includes a change the stated intent announces: matching the stated intent does not settle a conflict with a document. Report the announced change itself as its own finding, before any side effect it causes. Name the consequence and cite the document's path and line. Do not say which side is wrong, and do not report the document separately. Check every document under "Documents the author must re-read and update". Their text follows, with line numbers: cite those numbers, and do not open the documents again.
+- When the diff changes behavior that a document promises, report a decision finding at the code line that changes it, never at the document's line. This includes a change the stated intent announces: matching the stated intent does not settle a conflict with a document. Report the announced change itself as its own finding, before any side effect it causes. Name the consequence and cite the document's path and line. Do not say which side is wrong, and do not report the document separately. Check every document under "Documents the author must re-read and update".
 - Give each distinct consequence of a change its own finding, even when several start at the same code line.
 - Name each consequence as a before and after: what a user, command, or check did before this diff, and what it does now. For example: "an uncovered file used to fail validation and now passes". Saying only what the code changed is not a consequence.
 - Every checklist line that changes behavior needs a finding or a reason it is safe. That includes data, records, or files saved under the old behavior that no longer match.
@@ -330,31 +325,9 @@ function reviewGuides(input: {
 }
 
 /** Impacted documents whose declared dependencies changed in this scope while they did not. */
-function documentsToReread(
-	scope: ReviewScope,
-	impacted: DocumentImpact[],
-	source: FileSource,
-): DocumentToReread[] {
+function documentsToReread(scope: ReviewScope, impacted: DocumentImpact[]): DocumentToReread[] {
 	const candidates = impacted.filter((document) => basename(document.path) !== REVIEW_GUIDE);
-	return staleDocuments(scope, candidates).map((document) => ({
-		...document,
-		text: readRepoText(scope.root, document.path, source),
-	}));
-}
-
-/** A document's text with line numbers, cut at MAX_DOCUMENT_LINES. */
-function numberedDocument(document: DocumentToReread): string {
-	const lines = (document.text ?? "").replace(/\n$/, "").split("\n");
-	const shown = lines
-		.slice(0, MAX_DOCUMENT_LINES)
-		.map((line, index) => `${index + 1}\t${line}`)
-		.join("\n");
-	const cut =
-		lines.length > MAX_DOCUMENT_LINES
-			? `\n\nLines ${MAX_DOCUMENT_LINES + 1} to ${lines.length} are not shown. Read them from the repository.`
-			: "";
-	const fence = fenceFor(shown);
-	return `${fence}text\n${shown}\n${fence}${cut}`;
+	return staleDocuments(scope, candidates);
 }
 
 /** AGENTS.md without the agent-facing context guide, which tells a reviewer nothing. */
@@ -416,7 +389,7 @@ export async function prepareReview(scope: ReviewScope): Promise<ReviewBundle> {
 	const focusPaths = pathsInFocus(scope, allPaths);
 	const humanPaths = humanReviewPaths(config, allPaths);
 	const omittedFromDiff = pathsToOmit({ scope, config, paths: focusPaths, humanPaths, untracked });
-	const rereads = documentsToReread(scope, impactedDocuments, source);
+	const rereads = documentsToReread(scope, impactedDocuments);
 	const omitted = new Set(omittedFromDiff.map((item) => item.path));
 	const plan = reviewPlan({
 		paths: reviewedPaths({
@@ -450,22 +423,6 @@ function section(title: string, body: string): string {
 	return `## ${title}\n\n${body.trimEnd()}\n`;
 }
 
-/** The list of documents to re-read, then each document's numbered text. */
-function documentSections(documents: DocumentToReread[]): string[] {
-	if (documents.length === 0) return [];
-	const list = documents
-		.map((document) => `- ${document.path} (changed: ${document.changed.join(", ")})`)
-		.join("\n");
-	return [
-		section("Documents the author must re-read and update", list),
-		...documents.flatMap((document) =>
-			document.text === null
-				? []
-				: [section(`Document: ${document.path}`, numberedDocument(document))],
-		),
-	];
-}
-
 /** Render the bundle as one self-contained prompt for a reviewer with fresh context. */
 export function formatReviewBundle(bundle: ReviewBundle): string {
 	const range = bundle.scope.staged
@@ -486,7 +443,16 @@ export function formatReviewBundle(bundle: ReviewBundle): string {
 			),
 		);
 	}
-	parts.push(...documentSections(bundle.documentsToReread));
+	if (bundle.documentsToReread.length > 0) {
+		parts.push(
+			section(
+				"Documents the author must re-read and update",
+				bundle.documentsToReread
+					.map((document) => `- ${document.path} (changed: ${document.changed.join(", ")})`)
+					.join("\n"),
+			),
+		);
+	}
 	if (bundle.commits.length > 0) {
 		const stated = bundle.commits.map(formatCommit).join("\n\n");
 		const statedFence = fenceFor(stated);

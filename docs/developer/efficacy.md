@@ -645,6 +645,19 @@ On Claude Code no Skeleton run ran code or wrote files, against every `real` run
 
 **Frozen before any run, 2026-12-05.** Twenty pairs per round, under `--study=document-text`. On Claude Code (`--host=claude`), rounds `real`, `heldout`, `heldout2`, and `heldout3`: every round's token ratio below its `final2-claude` estimate (1.56, 1.44, 2.00, 2.46), and every seeded defect in at least 18 of 20 Skeleton runs. On `gpt-5.6-luna`, rounds `payments`, `notifications`, `real`, `heldout`, and `heldout2`: every seeded defect in at least 18 of 20 Skeleton runs, and every recall difference above zero. The iteration improves the Claude target if every Claude round passes, even with ratios above 1.0. If both hosts pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each. If either fails, the change is reverted and the result recorded here.
 
+**Result, 2026-12-05: failed on Claude Code, change reverted.** Session 40, twenty pairs per round, run 7:37 to 8:04 PM Pacific on 2026-12-04.
+
+| Round | Claude Code token ratio (`final2-claude`) | Recall difference | Skeleton defects below 18 of 20 |
+| --- | ---: | ---: | --- |
+| `real` | 2.17 (1.91 to 2.47) (1.56), fails | +3.3 (0.0 to 8.3) | none |
+| `heldout` | 1.52 (1.29 to 1.78) (1.44), fails | +5.0 (0.0 to 10.0) | none |
+| `heldout2` | 1.51 (1.34 to 1.70) (2.00) | +1.7 (0.0 to 5.0) | none |
+| `heldout3` | 1.55 (1.21 to 1.98) (2.46), 19 pairs | 0.0 (0.0 to 0.0) | none |
+
+Every seeded defect was found in every scored Skeleton run. On `heldout3`, one Skeleton run built a scratch experiment and listed the Bun install cache outside the sealed workspace; the harness stopped it with a workspace escape, so that round has nineteen pairs. `real` got more expensive, not cheaper: its listed documents are long, and their text is part of every turn's prompt. The `gpt-5.6-luna` half was already running and is recorded below when it ends; it cannot change the result. Executions: `c07b08f5`, `60fa5470`, `4e9d2d56`, `6de6c416`.
+
+**Review loop stopped, 2026-12-05.** Iterations 1 to 3 did not improve the Claude Code cost target, which meets the stop rule. The loop waits for the owner.
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.

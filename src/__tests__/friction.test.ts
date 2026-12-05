@@ -116,9 +116,7 @@ describe("review prepare", () => {
 		write(root, "docs/b.md", doc("docs/b.md", "src/a.ts", "b now says 2."));
 		commitAll(root, "change a, update b");
 		const bundle = await prepareReview({ root, base: "main" });
-		expect(bundle.documentsToReread).toEqual([
-			{ path: "docs/a.md", changed: ["src/a.ts"], text: expect.any(String) },
-		]);
+		expect(bundle.documentsToReread).toEqual([{ path: "docs/a.md", changed: ["src/a.ts"] }]);
 		const text = formatReviewBundle(bundle);
 		expect(text).toContain("- docs/a.md (changed: src/a.ts)");
 		expect(text).toContain("Keep tests green.");
