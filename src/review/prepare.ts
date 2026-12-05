@@ -238,12 +238,8 @@ function pathsToOmit(input: {
 
 function gitDiffText(scope: ReviewScope, untracked: string[], omitted: string[]): string {
 	const excluded = omitted.map((path) => `:(exclude,literal)${path}`);
-	// Whole enclosing functions, so a reviewer can judge a hunk without opening the file. Every
-	// extra tool call resends the whole conversation, which cost more than these lines on Claude Code
-	// (efficacy.md, review iteration 1).
 	const tracked = git(scope.root, [
 		...diffArgs(scope),
-		"--function-context",
 		...(excluded.length > 0 ? ["--", ...excluded] : []),
 	]);
 	// `git diff --no-index` exits 1 when the files differ, which they always do here.

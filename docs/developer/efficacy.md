@@ -574,6 +574,20 @@ Every run was correct on both sides. A rereading run prints the whole-file sourc
 
 Median tool calls per side are reported. If both pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each, against the loop's targets for each host. If either fails, the change is reverted and the result recorded here.
 
+**Result, 2026-12-05: failed on Claude Code, passed on `gpt-5.6-luna`; reverted.** Session 36 (Claude Code) and 37 (`gpt-5.6-luna`), ten pairs per round.
+
+| Round | Claude Code token ratio (`final2-claude`) | Claude Code median tool calls, bare / Skeleton | `gpt-5.6-luna` recall difference | `gpt-5.6-luna` token ratio |
+| --- | ---: | ---: | ---: | ---: |
+| `payments` | not run | | +30.0 (21.7 to 38.3) | 0.27 |
+| `notifications` | not run | | +20.0 (16.7 to 25.0) | 0.49 |
+| `real` | 1.92 (1.56), fails | 6.5 / 9 | +40.0 (33.3 to 50.0) | 1.45 |
+| `heldout` | 1.64 (1.44), fails | 5 / 7.5 | +66.7 (66.7 to 66.7) | 1.06 |
+| `heldout2` | 1.95 (2.00) | 4 / 8 | +80.0 (60.0 to 96.7) | 1.00 |
+| `heldout3` | 2.22 (2.46) | 3 / 9.5 | not run | |
+
+On Claude Code every seeded defect was found in 10 of 10 Skeleton runs; on `gpt-5.6-luna` the lowest was 9 of 10. The bundle grew (on `real`, from 15.6k to 29.3k characters) and tool calls did not fall: Skeleton reviewers still opened or searched changed files in 6 to 10 of 10 runs. So the extra calls are not about missing surrounding code. On `gpt-5.6-luna`, the bare diff found the stale document and the deleted tests in 0 of 10 runs on `heldout` and `heldout2`. That matches its earlier `gpt-5.6-luna` results on `heldout` (stale document 0 of 30 in `decision-confirm`), so the large recall differences are not a weak baseline. Executions: Claude `9e9a3835`, `eb935f56`, `c6ec341e`, `1cfa65e5`; luna `d938b246`, `922819e5`, `6358fe11`, `a935c957`, `bfeafa36`.
+
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
