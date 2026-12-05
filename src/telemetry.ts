@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
+import { moduleDirectory } from "./module-dir.ts";
 
 /** Write-only PostHog ingest key for the AI Tooling project. Safe to ship. */
 const DEFAULT_KEY = "phc_BSMicLC6je6vkuZdcNyTEm9ZkSJ8KsdDXLtFW8bfcsDJ"; // gitleaks:allow
@@ -137,7 +138,7 @@ export function flagNames(argv: readonly string[]): string[] {
 
 function packageVersion(): string {
 	try {
-		const url = new URL("../package.json", import.meta.url);
+		const url = join(moduleDirectory(import.meta.url), "../package.json");
 		return (JSON.parse(readFileSync(url, "utf8")) as { version?: string }).version ?? "unknown";
 	} catch {
 		return "unknown";

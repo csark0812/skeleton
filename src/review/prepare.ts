@@ -11,6 +11,7 @@ import {
 } from "../audit/core/review-deps.ts";
 import { matchesGlobScope } from "../audit/core/shared.ts";
 import { type DocumentImpact, staleDocuments } from "../audit/core/stale-documents.ts";
+import { gitBinary } from "../git-binary.ts";
 import { evaluateRouteClassification } from "../validate/changed.ts";
 import { gitDiffChangedFiles } from "../validate/git-diff.ts";
 import {
@@ -136,7 +137,11 @@ function diffArgs(scope: ReviewScope): string[] {
 }
 
 function git(root: string, args: string[], okStatuses: number[] = [0]): string {
-	const proc = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+	const proc = spawnSync(gitBinary(), args, {
+		cwd: root,
+		encoding: "utf8",
+		maxBuffer: 64 * 1024 * 1024,
+	});
 	if (!okStatuses.includes(proc.status ?? -1)) {
 		throw new Error(proc.stderr?.trim() || `git ${args[0]} failed`);
 	}
@@ -155,7 +160,7 @@ function untrackedPaths(scope: ReviewScope): string[] {
 function generatedPaths(scope: ReviewScope, paths: string[]): Set<string> {
 	if (paths.length === 0) return new Set();
 	const args = ["check-attr", "-z", "--stdin", ...(scope.staged ? ["--cached"] : [])];
-	const proc = spawnSync("git", [...args, "linguist-generated"], {
+	const proc = spawnSync(gitBinary(), [...args, "linguist-generated"], {
 		cwd: scope.root,
 		encoding: "utf8",
 		input: `${paths.join("\0")}\0`,

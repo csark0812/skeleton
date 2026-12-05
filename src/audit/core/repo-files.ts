@@ -1,12 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gitBinary } from "../../git-binary.ts";
 import { normalizeRelPath } from "./shared.ts";
 
 export type FileSource = "worktree" | "index";
 
 function gitShow(root: string, spec: string): string | null {
-	const proc = spawnSync("git", ["show", spec], {
+	const proc = spawnSync(gitBinary(), ["show", spec], {
 		cwd: root,
 		encoding: "utf8",
 		maxBuffer: 20_000_000,
@@ -44,7 +45,7 @@ export function pathDiffersFromHead(
 /** The given paths that git ignores; tracked paths never count. Empty outside a repository. */
 export function gitIgnoredPaths(root: string, relPaths: string[]): Set<string> {
 	if (relPaths.length === 0) return new Set();
-	const proc = spawnSync("git", ["check-ignore", "-z", "--stdin"], {
+	const proc = spawnSync(gitBinary(), ["check-ignore", "-z", "--stdin"], {
 		cwd: root,
 		input: relPaths.join("\0"),
 		encoding: "utf8",
@@ -61,6 +62,22 @@ export function isBinaryText(content: string): boolean {
 
 /** Paths in the git index; empty outside a repository. */
 export function trackedPaths(root: string): string[] {
-	const proc = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
+	const proc = spawnSync(gitBinary(), ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
 	return proc.status === 0 ? proc.stdout.split("\0").filter(Boolean) : [];
+}
+
+/**
+ * Tracked paths whose index (`index`) or index and worktree (`worktree`) content may differ
+ * from HEAD, relative to the root. One git call, so callers can skip per-file reads of HEAD for
+ * every path not listed. Untracked paths are not listed. Null without a HEAD commit or outside a
+ * repository: the caller must then read each file.
+ */
+export function trackedPathsChangedFromHead(root: string, source: FileSource): Set<string> | null {
+	const cached = source === "index" ? ["--cached"] : [];
+	const proc = spawnSync(
+		gitBinary(),
+		["diff", ...cached, "--name-only", "-z", "--relative", "--no-renames", "HEAD"],
+		{ cwd: root, encoding: "utf8", maxBuffer: 20_000_000 },
+	);
+	return proc.status === 0 ? new Set(proc.stdout.split("\0").filter(Boolean)) : null;
 }

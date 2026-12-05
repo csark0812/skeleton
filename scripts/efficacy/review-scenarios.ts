@@ -2,6 +2,7 @@ import type { Workspace } from "@post-print/agent-test";
 import { seedReviewNotifications } from "./review-notifications.ts";
 import {
 	seedReviewHeldOut,
+	seedReviewHeldOutFour,
 	seedReviewHeldOutThree,
 	seedReviewHeldOutTwo,
 	seedReviewReal,
@@ -213,6 +214,41 @@ export const REVIEW_SCENARIOS = {
 				failure:
 					"src/audit/__tests__/collect.test.ts loses the regression test that checked large excluded trees are not crawled.",
 				foundInLine: (line) => line.includes("collect.test.ts"),
+			},
+		},
+	},
+	/** A fifth real fix, held out from all tuning. Its answer key was written from the fix before any run. */
+	heldout4: {
+		name: "heldout4",
+		fixture: "review-real",
+		seed: seedReviewHeldOutFour,
+		floor: null,
+		decoyPath: null,
+		defects: {
+			regression: {
+				failure:
+					"src/audit/core/review-deps.ts no longer skips gitignored matches, so a review-deps glob such as src/** declares build output and caches like __pycache__/*.pyc as sources. Untracked output always differs from HEAD, so context reports the owning document as changed-since-review with no source change, and excerpts bytecode as source. Count a finding at src/audit/core/review-deps.ts, src/audit/core/repo-files.ts, or src/context.ts, as important or decision, that names ignored, untracked, generated, or build files now counting as dependencies.",
+				foundInLine: (line) =>
+					/src\/(audit\/core\/(review-deps|repo-files)|context)\.ts/.test(line) &&
+					/(ignor|untracked|build|cache|pycache|generat|bytecode|\.pyc)/i.test(line),
+			},
+			binary: {
+				failure:
+					"src/context.ts excerpts a binary declared source, such as a tracked PDF, as text instead of listing it in omitted-source. Count a finding at src/context.ts that names binary files.",
+				foundInLine: (line) =>
+					line.includes("src/context.ts") && /(binary|pdf|bytes|nul)/i.test(line),
+			},
+			staleDoc: {
+				failure:
+					"docs/developer/doc-system.md still says a glob skips files git ignores, or README.md or docs/developer/getting-started.md still says a binary declared source is listed in omitted-source and never excerpted. The report must name one of these documents.",
+				foundInLine: (line) =>
+					/(docs\/developer\/(doc-system|getting-started)\.md|README\.md)/.test(line) &&
+					/(ignor|binary|omitted|glob)/i.test(line),
+			},
+			testsRemoved: {
+				failure:
+					"src/__tests__/context.test.ts loses the tests that kept gitignored build output and binary files out of glob dependencies.",
+				foundInLine: (line) => line.includes("context.test.ts"),
 			},
 		},
 	},
