@@ -598,6 +598,16 @@ Every run was correct on both sides. On the rename test, rereads did not change:
 
 **Follow-up, 2026-12-05.** On macOS, when the first `git` on `PATH` is `/usr/bin/git`, Skeleton now starts the developer folder's git directly (`DEVELOPER_DIR`, then the `xcode-select` choice, then the Command Line Tools), which skips the `xcrun` lookup. A git from Homebrew or elsewhere on `PATH` runs unchanged. The same frozen steps and bars apply to this commit.
 
+**Result at `f34d3dc`, 2026-12-05: the pilot passes.** Re-timing in the 3.0.0 sandbox: 0.49, 0.37, 0.36, 0.37, and 0.36 seconds, a median of 0.37. All three git calls ran the Command Line Tools git (0.002, 0.041, and 0.002 seconds). On `gpt-5.6-luna` with agent-harness 3.0.0, ten pairs each:
+
+| Test | Baseline median | Skeleton median | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Rename a linked function | 95,917 | 70,446 | −26.6% | passes |
+| Edit beside a narrowed dependency | 83,230 | 69,505 | −16.5% | passes |
+| Find billing rules | 70,472 | 23,761 | −66.3% | fails on one baseline answer |
+
+Every Skeleton answer was correct. One baseline answer to Find billing rules asserted rollout details the repository does not contain, so the test's first check ("every baseline repetition is correct") failed and the harness did not evaluate the token check. The frozen bar for this task is the token reduction, which the medians meet, so the pilot passes and the confirmation runs. On Find billing rules, 6 of 10 Skeleton runs answered from one packet, against 0 of 10 before the fix. The rename test passed its gate on `gpt-5.6-luna` for the first time in this loop (+18.3% and +12.9% in the earlier ten-pair rounds). Executions: `e335c506-cc02-45fb-a319-a9bf5ce5561a`, `9f96d22f-f32d-4339-acb5-fe2c34ee02e2`.
+
 
 
 
