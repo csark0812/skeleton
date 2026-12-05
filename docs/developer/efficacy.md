@@ -654,7 +654,19 @@ On Claude Code no Skeleton run ran code or wrote files, against every `real` run
 | `heldout2` | 1.51 (1.34 to 1.70) (2.00) | +1.7 (0.0 to 5.0) | none |
 | `heldout3` | 1.55 (1.21 to 1.98) (2.46), 19 pairs | 0.0 (0.0 to 0.0) | none |
 
-Every seeded defect was found in every scored Skeleton run. On `heldout3`, one Skeleton run built a scratch experiment and listed the Bun install cache outside the sealed workspace; the harness stopped it with a workspace escape, so that round has nineteen pairs. `real` got more expensive, not cheaper: its listed documents are long, and their text is part of every turn's prompt. The `gpt-5.6-luna` half was already running and is recorded below when it ends; it cannot change the result. Executions: `c07b08f5`, `60fa5470`, `4e9d2d56`, `6de6c416`.
+Every seeded defect was found in every scored Skeleton run. On `heldout3`, one Skeleton run built a scratch experiment and listed the Bun install cache outside the sealed workspace; the harness stopped it with a workspace escape, so that round has nineteen pairs. `real` got more expensive, not cheaper: its listed documents are long, and their text is part of every turn's prompt. Executions: `c07b08f5`, `60fa5470`, `4e9d2d56`, `6de6c416`.
+
+The `gpt-5.6-luna` half (session 41, run after the Claude Code half) also failed, on `heldout2`.
+
+| Round | Token ratio | Recall difference | Skeleton defects below 18 of 20 |
+| --- | ---: | ---: | --- |
+| `payments` | 0.19 (0.14 to 0.26) | +30.0 (25.0 to 35.0) | none |
+| `notifications` | 0.33 (0.25 to 0.43) | +30.0 (24.2 to 35.8) | none |
+| `real` | 0.83 (0.69 to 1.01) | +43.3 (35.0 to 51.7) | none |
+| `heldout` | 0.59 (0.51 to 0.67) | +68.3 (63.3 to 73.3) | none |
+| `heldout2` | 0.85 (0.67 to 1.06) | +70.0 (51.7 to 85.0) | regression 15, stale document 16, deleted tests 17 |
+
+`heldout2` is the round where `no-experiments` also lost the regression and the stale document on this host. Executions: `90e08183`, `fb2bf583`, `fc36687d`, `393b82cb`, `ec040deb`.
 
 **Review loop stopped, 2026-12-05.** Iterations 1 to 3 did not improve the Claude Code cost target, which meets the stop rule. The loop waits for the owner.
 
