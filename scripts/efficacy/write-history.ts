@@ -22,21 +22,6 @@ function historicalFiles(root: string): string[] {
 		);
 }
 
-/**
- * Sealed agent sandboxes deny the system temp folder, where the historical tests build their Git
- * fixtures. A test preload points the temp folder into the workspace, the same on both sides, so
- * the tests can run there; `.tmp/` is ignored so it never enters a diff.
- */
-function writeTestTemp(root: string): void {
-	write(root, "bunfig.toml", '[test]\npreload = ["./test-temp.ts"]\n');
-	write(
-		root,
-		"test-temp.ts",
-		'import { mkdirSync } from "node:fs";\nimport { join } from "node:path";\n\nconst temp = join(import.meta.dir, ".tmp");\nmkdirSync(temp, { recursive: true });\nprocess.env.TMPDIR = temp;\n',
-	);
-	write(root, ".gitignore", ".tmp/\n");
-}
-
 function copyHistory(
 	task: (typeof HISTORY_TASKS)[number],
 	root: string,
@@ -58,7 +43,6 @@ function copyHistory(
 	for (const path of task.tests)
 		write(root, path, readFileSync(join(options.archived, path), "utf8"));
 	write(root, "AGENTS.md", SHARED_GUIDANCE);
-	writeTestTemp(root);
 	write(
 		root,
 		"README.md",

@@ -608,7 +608,18 @@ Every run was correct on both sides. On the rename test, rereads did not change:
 
 Every Skeleton answer was correct. One baseline answer to Find billing rules asserted rollout details the repository does not contain, so the test's first check ("every baseline repetition is correct") failed and the harness did not evaluate the token check. The frozen bar for this task is the token reduction, which the medians meet, so the pilot passes and the confirmation runs. On Find billing rules, 6 of 10 Skeleton runs answered from one packet, against 0 of 10 before the fix. The rename test passed its gate on `gpt-5.6-luna` for the first time in this loop (+18.3% and +12.9% in the earlier ten-pair rounds). Executions: `e335c506-cc02-45fb-a319-a9bf5ce5561a`, `9f96d22f-f32d-4339-acb5-fe2c34ee02e2`.
 
-**Confirmation, 2026-12-05, on `gpt-5.6-luna` at `f34d3dc`, five pairs each.** Staged billing (`80e933ec-c714-482d-b0c7-126764357d8f`) passes: 63,131 against 37,575 (−40.5%), every answer correct on both sides. Fix deleted-file validation (`d82469f1-c20f-4b69-91c9-42c477669ec9`) cannot be scored on agent-harness 3.0.0: the judge returned no verdict for all ten answers, because the task's regression tests build Git fixtures in the system temp folder, which the sandbox denies. The tokens (710,268 against 555,797, −21.7%) therefore compare runs that could not verify their work, as the morning re-measurement did. This is a fixture defect, not a Skeleton result. The historical fixtures now carry a test preload that points the temp folder into the workspace (`.tmp/`, ignored), the same on both sides; with the system temp folder unusable, the deleted-file tests went from eight setup failures to the one intended regression failure. The confirmation reruns that task with the repaired fixture.
+**Confirmation, 2026-12-05, on `gpt-5.6-luna` at `f34d3dc`, five pairs each.** Staged billing (`80e933ec-c714-482d-b0c7-126764357d8f`) passes: 63,131 against 37,575 (−40.5%), every answer correct on both sides. Fix deleted-file validation (`d82469f1-c20f-4b69-91c9-42c477669ec9`) cannot be scored on agent-harness 3.0.0: the judge returned no verdict for all ten answers, because the task's regression tests build Git fixtures in the system temp folder, which the sandbox denies. The tokens (710,268 against 555,797, −21.7%) therefore compare runs that could not verify their work, as the morning re-measurement did. This is a fixture defect, not a Skeleton result. A test preload that pointed the temp folder into the workspace did not help and was removed: the rerun (`3ada93d9-618d-4815-8107-b6ff5b19c8b2`, −4.9%) again had no verdicts, because every test still failed with `git init failed: fatal: Invalid path '…/T': Operation not permitted`. The sealed workspace itself lies under the denied temp folder, and `git init` must inspect every parent folder of its path, so no path in the workspace works. Only agent-harness can fix this, by allowing metadata reads of the seal's parent folders or by sealing outside the temp folder.
+
+PostPrint-shaped task (`a74921fa-4b7a-4dad-a4e8-5cfddcd49d40`) passes: 83,321 against 24,315 (−70.8%), every answer correct, and 5 of 5 Skeleton runs answered from one packet.
+
+| Task | Change | Result |
+| --- | ---: | --- |
+| Find billing rules (ten pairs) | −66.3% | passes on tokens |
+| Staged billing | −40.5% | passes |
+| PostPrint-shaped | −70.8% | passes |
+| Fix deleted-file validation | −21.7%, −4.9% | cannot be scored on 3.0.0 |
+
+On agent-harness 3.0.0, the git fixes restore the qualification result on every task that the sandbox lets the agent verify. The Claude Code stale-doc-reference runs follow.
 
 
 
