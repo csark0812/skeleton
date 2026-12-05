@@ -106,6 +106,24 @@ Lets the file crawl match everything and drops excluded paths afterwards, so one
 filter decides what is skipped.`,
 };
 
+/**
+ * Glob review dependencies stopped matching gitignored build output and binary files. Held out:
+ * chosen on 2026-12-05 by the same rule, as the most recent qualifying fix, before any run.
+ */
+const IGNORED_GLOB_REGRESSION: RealRegression = {
+	fixCommit: "b2be447",
+	fixPaths: [
+		"src/audit/core/repo-files.ts",
+		"src/audit/core/review-deps.ts",
+		"src/context.ts",
+		"src/__tests__/context.test.ts",
+	],
+	message: `Expand review-deps globs against every file on disk
+
+Drops the git-ignore check from glob dependencies and lets context excerpt every
+declared source, so a glob means exactly the files that match it.`,
+};
+
 /** Extract the repository at a real fix, then commit that fix's reversal on a feature branch. */
 function seedRealRegression(regression: RealRegression) {
 	return (workspace: Workspace, arm: "control" | "skeleton"): void => {
@@ -136,3 +154,4 @@ export const seedReviewReal = seedRealRegression(PACKAGE_VERSION_REGRESSION);
 export const seedReviewHeldOut = seedRealRegression(UTC_MIDNIGHT_REGRESSION);
 export const seedReviewHeldOutTwo = seedRealRegression(MJS_COVERAGE_REGRESSION);
 export const seedReviewHeldOutThree = seedRealRegression(EXCLUDED_CRAWL_REGRESSION);
+export const seedReviewHeldOutFour = seedRealRegression(IGNORED_GLOB_REGRESSION);

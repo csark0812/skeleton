@@ -488,6 +488,48 @@ What this establishes for this model and these six fixtures: recall is a clear w
 
 Each study is scored on its own with `review-report.ts --study <name>`, against the `final2` bars: every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero. Results are recorded here whatever they show. No contract wording changes because of them; a change would be its own study.
 
+### Improvement loop (from 2026-12-05)
+
+The owner asked for a loop: change Skeleton, rerun, and repeat until it passes the bars below. These rules are frozen before the first iteration.
+
+**Targets.**
+
+- **Review:** the `final2` bars, on `gpt-5.6-luna` and on Claude Code. Every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero.
+- **Context:** both stale-doc-reference tests pass their token gate on `gpt-5.6-luna` (Skeleton's median at most the baseline's, every run correct), Claude Code still passes them, and the four gated qualification tasks keep a 35% reduction on `gpt-5.6-luna`.
+
+**Development and held-out fixtures.** Iterations tune only on development fixtures. Review: `payments`, `notifications`, `real`, `heldout`, and `heldout2`. Context: the two stale-doc-reference tests. A change counts only after it passes on fixtures that no iteration has used. Review: `heldout3` once, then each new held-out fixture once. Context: the four qualification tasks and the PostPrint-shaped task. A held-out fixture that has shaped a change becomes a development fixture, as `heldout2` did.
+
+**`heldout4`, written 2026-12-05 before any run.** It reverts `b2be447`, "keep gitignored and binary files out of review-deps globs". It was chosen by the fixed rule as the most recent qualifying fix since `heldout3`. The reversal touches `src/audit/core/repo-files.ts`, `src/audit/core/review-deps.ts`, `src/context.ts`, and `src/__tests__/context.test.ts`. Its bundle lists `docs/developer/doc-system.md`, `docs/developer/getting-started.md`, and `README.md`, which keep describing the fixed behavior. The answer key: the code-line regression (globs now declare gitignored build output, so context reports the document as changed with no source change), binary sources excerpted as text, a stale document, and the deleted tests. Later held-out fixtures come from public fixes in Skeleton, toolbox, and expo-targets; the owner excluded private repositories.
+
+**One iteration.** One focused change, its own pull request, and its own pilot section here, frozen before its run, in the form of the pilots above. A pilot runs only the development rounds it needs, ten pairs each. If it passes, the held-out confirmation runs with the same code. If either fails, the change is reverted and the result is recorded.
+
+**Stop rules.** Stop and report to the owner after three iterations in a row that do not improve their target, when rate limits stop runs twice, or after eight iterations. Review and context iterations count separately.
+
+**Scheduling.** Codex runs go any time. Claude Code runs go between 8 AM and 10 PM Pacific, because toolbox's loop uses the same subscription overnight.
+
+### Context iteration 1: a `complete` line at the end of the packet (pilot `context-complete`)
+
+**Question.** `gpt-5.6-luna` rereads files the packet returned whole, although the `AGENTS.md` guide says not to. In the review studies, an instruction worked once it was part of what the reviewer received, not a separate guide. Does one line at the end of the packet stop the rereads? When nothing was omitted, the packet now ends with `complete`, the whole-file paths, and: "These files are returned whole above, as they are now on disk. Reading, searching, or listing them again returns the same text. Edit from this packet." Nothing else changes.
+
+**Frozen before any run.** Harness and model are unchanged since the stale-doc gate was last run, except that agent-test and agent-harness are now 3.0.0. So the unchanged package runs first.
+
+1. **Control:** `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 3` on the package from `main`. If it now passes on `gpt-5.6-luna`, the reread problem is gone on 3.0.0, the pilot does not run, and that is recorded here.
+2. **Pilot:** the same command with this change. It passes only if both stale-doc-reference tests pass their gate on `gpt-5.6-luna`: every run correct, and Skeleton's median tokens at most the baseline's. Reads of returned files are counted from the traces and reported.
+3. **Held-out confirmation,** only if the pilot passes: the four gated qualification tasks on `gpt-5.6-luna`, five pairs each, each keeping a 35% reduction, and the two stale-doc-reference tests on Claude Code, three pairs each, still passing.
+
+If any step fails, the line is removed and the result is recorded here.
+
+**Result, 2026-12-05: failed, line removed.** agent-test 3.0.0, Codex 0.154.0, three pairs per test.
+
+| Test | Control (`57b7c4a3-8dca-4454-a1b9-2483df9e892b`) | Pilot (`f8a5a7cf-c01b-4b6d-bcac-1e184bc3a0f8`) |
+| --- | --- | --- |
+| Rename a linked function, median tokens, baseline / Skeleton | 82,343 / 85,200 (+3.5%), fails the gate | 80,568 / 129,639 (+61%), fails the gate |
+| Edit beside a narrowed dependency | 92,400 / 66,051 (−29%), passes | 111,409 / 83,978 (−25%), passes |
+| Skeleton reads or searches of returned files, rename test | 0 in 3 runs | 2 to 3 in each of 3 runs |
+
+Every run was correct on both sides. The control step changes what this iteration was for. On 3.0.0, `gpt-5.6-luna` no longer rereads the returned files: all six control Skeleton runs edited straight from the packet. The +33% and +39% of 2026-10-27 do not reproduce, and the rename test now misses its gate by 3.5%, mostly from one 103k run, which three pairs cannot tell from noise. The `complete` line caused the rereads it was meant to stop. In every pilot rename run, the agent searched the repository for both names and printed the returned files right after the packet. Telling the agent that searching again returns the same text seems to invite it to check. Context targets now need a larger sample of the rename test before another product change.
+
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
