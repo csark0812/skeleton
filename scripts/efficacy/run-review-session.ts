@@ -28,7 +28,7 @@ const ROUNDS = [
 ];
 
 /** Run one round, teeing its output to a log, and return the execution it recorded. */
-function runRound(round: (typeof ROUNDS)[number], day: string): Promise<string> {
+function runRound(round: (typeof ROUNDS)[number], day: string, host: Host): Promise<string> {
 	const log = `/private/tmp/review-session-${day}-${process.pid}-${Date.now()}-${round.name}.log`;
 	console.log(`${round.name}: ${log}`);
 	const stream = createWriteStream(log);
@@ -38,7 +38,7 @@ function runRound(round: (typeof ROUNDS)[number], day: string): Promise<string> 
 			"test",
 			`does-skeleton-help/${round.spec}.spec.ts`,
 			"--config=agent-test.matrix.config.ts",
-			"--project=openai",
+			`--project=${host}`,
 			`--timeout=${ROUND_TIMEOUT_MS}`,
 		],
 		{
@@ -94,31 +94,53 @@ function modelCatalogHash(): string {
 /** The session the reliable comparison froze. Other rounds run only when a study names them. */
 const DEFAULT_ROUNDS = ["payments", "notifications", "real", "null"];
 
-type SessionOptions = { rounds: typeof ROUNDS; sessions: number; study: string | null };
+/** Reviewer hosts from `agent-test.matrix.config.ts`. The judge stays `gpt-5.6-luna` on every host. */
+const HOSTS = ["openai", "claude"] as const;
+type Host = (typeof HOSTS)[number];
 
-/** `--rounds=real,null` picks rounds, `--sessions=3` repeats them, `--study=name` tags the entries. */
+type SessionOptions = {
+	rounds: typeof ROUNDS;
+	sessions: number;
+	study: string | null;
+	host: Host;
+};
+
+/**
+ * `--rounds=real,null` picks rounds, `--sessions=3` repeats them, `--study=name` tags the entries,
+ * and `--host=claude` runs both review sides on Claude Code instead of `gpt-5.6-luna`.
+ */
 function sessionOptions(args: string[]): SessionOptions {
 	const value = (name: string) =>
 		args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 	const names = value("rounds")?.split(",") ?? DEFAULT_ROUNDS;
 	const rounds = ROUNDS.filter((round) => names.includes(round.name));
 	if (rounds.length !== names.length) throw new Error(`Unknown round in ${names.join(",")}`);
-	return { rounds, sessions: Number(value("sessions") ?? "1"), study: value("study") ?? null };
+	const host = (value("host") ?? "openai") as Host;
+	if (!HOSTS.includes(host)) throw new Error(`Unknown host ${host}; use ${HOSTS.join(" or ")}`);
+	return {
+		rounds,
+		sessions: Number(value("sessions") ?? "1"),
+		study: value("study") ?? null,
+		host,
+	};
 }
 
 /** One session. A round marked failed still counts: the report's bars judge its data. */
-async function runSession({ rounds, study }: SessionOptions): Promise<void> {
+async function runSession({ rounds, study, host }: SessionOptions): Promise<void> {
 	const day = new Date().toISOString().slice(0, 10);
-	const catalogBefore = modelCatalogHash();
-	const executions = await Promise.all(rounds.map((round) => runRound(round, day)));
+	// The catalog fingerprint describes the Codex model, so it means nothing for another host.
+	const catalog = () => (host === "openai" ? modelCatalogHash() : null);
+	const catalogBefore = catalog();
+	const executions = await Promise.all(rounds.map((round) => runRound(round, day, host)));
 	const entry = Object.fromEntries(rounds.map((round, index) => [round.name, executions[index]]));
 	const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
 	manifest.push({
 		confirmatory: true,
 		...(study ? { study } : {}),
+		...(host === "openai" ? {} : { host }),
 		day,
 		catalogBefore,
-		catalogAfter: modelCatalogHash(),
+		catalogAfter: catalog(),
 		...entry,
 	});
 	writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, "\t")}\n`);

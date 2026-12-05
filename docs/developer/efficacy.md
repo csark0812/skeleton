@@ -477,6 +477,17 @@ What this establishes for this model and these six fixtures: recall is a clear w
 
 **Two merged reviews, measured from the `final2` runs.** Each Skeleton run in session 1 was paired with the run in the same position in session 2, so no run is reused. Merging each pair's findings gives 10 merged reviews per fixture, 230 defect checks. They missed 2 (99.1% found): one `real` old-saved-fingerprint check and one `heldout2` regression check. Tokens were 1.74 times one bare-diff review. The expectation across all possible pairs is 0.6 misses in 460 checks (99.86%). Misses fall with each added review, but none of these runs reached zero. The cost doubles, so the token win becomes a loss on every fixture.
 
+### Replication on another host and another day (studies `final2-claude` and `final2-day2`)
+
+**Question.** `final2` ran on one model, one harness, and one day, and its contract was tuned on five of its six fixtures. Does the result hold on a different reviewer model, and on `gpt-5.6-luna` on a later day? The owner approved both runs on 2026-12-05.
+
+**Frozen before any run.** The contract, fixtures, answer keys, judge (`gpt-5.6-luna`), and pair count are the ones `final2` used. Commit `66df176` changed only how many reviewers `review prepare --run` starts; the bundle text is unchanged. Each study runs the two `final2` sessions: session 1 is `--rounds=payments,notifications,real,heldout,heldout2,heldout3,null`, and session 2 is the same without `null`.
+
+- `final2-claude` adds `--host=claude`: both review sides run on Claude Code with its default model.
+- `final2-day2` is unchanged `gpt-5.6-luna`, started at least 24 hours after `final2-claude` starts.
+
+Each study is scored on its own with `review-report.ts --study <name>`, against the `final2` bars: every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero. Results are recorded here whatever they show. No contract wording changes because of them; a change would be its own study.
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
