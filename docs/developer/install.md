@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/init/**,src/module-dir.ts -->
+<!-- review-deps: paths=src/init/**,src/module-dir.ts,src/git-binary.ts -->
 
 Install path runs `runInit` (`InitOptions` / `InitResult`); `--skills` builds `skillsAddArgs` for the skills CLI.
 
@@ -28,6 +28,8 @@ Open `skeleton.toml` and set `scan.include` / `scan.exclude` / optional `deny.pa
 ## Agent sandboxes
 
 Some agent harnesses run commands with `NODE_OPTIONS=--preserve-symlinks-main`, for example agent-harness 3.0.0 in a sealed workspace. Node then reports `node_modules/.bin/skeleton` as the CLI's own path. Skeleton resolves its real path before it looks for its templates and schemas (`moduleDirectory`), so `npx skeleton` still works there.
+
+Some sandboxes also deny the temp folders. On macOS, `/usr/bin/git` is a launcher that caches its lookup of the developer folder's git in a temp folder, so without one every git call there costs over a second. When `/usr/bin/git` is the first git on `PATH`, Skeleton starts the developer folder's git directly (`gitBinary`). A git from Homebrew or elsewhere runs unchanged.
 
 ## Pre-commit
 

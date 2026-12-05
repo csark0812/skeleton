@@ -594,6 +594,10 @@ Every run was correct on both sides. On the rename test, rereads did not change:
 
 **Frozen before the run, 2026-12-05.** First, five timings of `npx --no-install skeleton context "billing rules"` in the 3.0.0 sandbox (`codex sandbox` with the agent-test profile) on the package-head fixture: the median must be under 5 seconds. Then, on `gpt-5.6-luna` with agent-harness 3.0.0, `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 10` and Find billing rules with ten pairs. The pilot passes only if both stale-doc-reference tests pass their gate (every run correct, Skeleton's median at most the baseline's) and Find billing rules reduces median tokens by at least 35%. If it passes, the confirmation runs the other three gated qualification tasks and the PostPrint-shaped task on `gpt-5.6-luna` (five pairs each, 35% reduction each), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate). If any step fails, the change stays, because it returns the same packet faster, and the result is recorded here.
 
+**Result, 2026-12-05: failed the timing bar; the change stays.** In the 3.0.0 sandbox, five timings took 5.71, 5.28, 5.60, 6.12, and 5.48 seconds, a median of 5.60 against the bar of 5 (20.38 before). Every run returned the full packet with nothing on stderr. The request now makes three git calls, but each still costs about 1.5 seconds there, because `/usr/bin/git` still asks `xcrun` without a cache. No agent runs were made. This is the third context iteration in a row without an improvement, which meets the stop rule; the owner had already chosen to fix this delay, so it continues as a bug fix, not as tuning.
+
+**Follow-up, 2026-12-05.** On macOS, when the first `git` on `PATH` is `/usr/bin/git`, Skeleton now starts the developer folder's git directly (`DEVELOPER_DIR`, then the `xcode-select` choice, then the Command Line Tools), which skips the `xcrun` lookup. A git from Homebrew or elsewhere on `PATH` runs unchanged. The same frozen steps and bars apply to this commit.
+
 
 
 
