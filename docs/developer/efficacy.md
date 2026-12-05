@@ -488,6 +488,23 @@ What this establishes for this model and these six fixtures: recall is a clear w
 
 Each study is scored on its own with `review-report.ts --study <name>`, against the `final2` bars: every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero. Results are recorded here whatever they show. No contract wording changes because of them; a change would be its own study.
 
+### Improvement loop (from 2026-12-05)
+
+The owner asked for a loop: change Skeleton, rerun, and repeat until it passes the bars below. These rules are frozen before the first iteration.
+
+**Targets.**
+
+- **Review:** the `final2` bars, on `gpt-5.6-luna` and on Claude Code. Every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero.
+- **Context:** both stale-doc-reference tests pass their token gate on `gpt-5.6-luna` (Skeleton's median at most the baseline's, every run correct), Claude Code still passes them, and the four gated qualification tasks keep a 35% reduction on `gpt-5.6-luna`.
+
+**Development and held-out fixtures.** Iterations tune only on development fixtures. Review: `payments`, `notifications`, `real`, `heldout`, and `heldout2`. Context: the two stale-doc-reference tests. A change counts only after it passes on fixtures that no iteration has used. Review: `heldout3` once, then each new held-out fixture once. Context: the four qualification tasks and the PostPrint-shaped task. A held-out fixture that has shaped a change becomes a development fixture, as `heldout2` did.
+
+**One iteration.** One focused change, its own pull request, and its own pilot section here, frozen before its run, in the form of the pilots above. A pilot runs only the development rounds it needs, ten pairs each. If it passes, the held-out confirmation runs with the same code. If either fails, the change is reverted and the result is recorded.
+
+**Stop rules.** Stop and report to the owner after three iterations in a row that do not improve their target, when rate limits stop runs twice, or after eight iterations. Review and context iterations count separately.
+
+**Scheduling.** Codex runs go any time. Claude Code runs go between 8 AM and 10 PM Pacific, because toolbox's loop uses the same subscription overnight.
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
