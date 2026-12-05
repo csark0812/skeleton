@@ -545,6 +545,19 @@ If any step fails, the line is removed and the result is recorded here.
 Every run was correct on both sides. The control step changes what this iteration was for. On 3.0.0, `gpt-5.6-luna` no longer rereads the returned files: all six control Skeleton runs edited straight from the packet. The +33% and +39% of 2026-10-27 do not reproduce, and the rename test now misses its gate by 3.5%, mostly from one 103k run, which three pairs cannot tell from noise. The `complete` line caused the rereads it was meant to stop. In every pilot rename run, the agent searched the repository for both names and printed the returned files right after the packet. Telling the agent that searching again returns the same text seems to invite it to check. Context targets now need a larger sample of the rename test before another product change.
 
 
+### Review iteration 1: whole functions in the diff (pilot `function-context`)
+
+**Why.** On Claude Code, Skeleton reviewers cost 1.4 to 2.5 times the bare diff on the real-fix fixtures (`final2-claude`). Almost all of the extra is cache reads: the conversation is sent again on each model call, and Skeleton reviewers make more tool calls (median 7 to 9.5 against 3 to 7) while carrying a 12k to 16k character bundle. They never rerun the full diff, but 14 to 20 of 20 runs per fixture open or grep a changed file, because the bundle's diff shows hunks only. That breakdown used `heldout3`'s runs, so `heldout3` is a development fixture from here on, and `heldout4` is the held-out fixture.
+
+**Change.** The bundle's diff uses `git diff --function-context`, so each hunk shows its whole enclosing function. Nothing else changes. On `heldout4`, this takes the diff from about 5.4k to 12.3k characters.
+
+**Frozen before any run.** One session per host, ten pairs per round, `--study=function-context`.
+
+- **Claude Code** (`--host=claude --rounds=real,heldout,heldout2,heldout3`): on every round, the token ratio's point estimate is below the round's `final2-claude` estimate (1.56, 1.44, 2.00, 2.46), and every seeded defect is found in at least 9 of 10 Skeleton runs.
+- **`gpt-5.6-luna`** (`--rounds=payments,notifications,real,heldout,heldout2`): every seeded defect is found in at least 9 of 10 Skeleton runs, and every recall difference is above zero. This guards the `gpt-5.6-luna` target.
+
+Median tool calls per side are reported. If both pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each, against the loop's targets for each host. If either fails, the change is reverted and the result recorded here.
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
