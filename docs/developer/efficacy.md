@@ -617,13 +617,15 @@ PostPrint-shaped task (`a74921fa-4b7a-4dad-a4e8-5cfddcd49d40`) passes: 83,321 ag
 | Find billing rules (ten pairs) | −66.3% | passes on tokens |
 | Staged billing | −40.5% | passes |
 | PostPrint-shaped | −70.8% | passes |
-| Fix deleted-file validation | −21.7%, −4.9% | cannot be scored on 3.0.0 |
+| Fix deleted-file validation | −21.7%, −4.9% on 3.0.0; −31.5% on 6.0.3 | fails the 35% bar on 6.0.3, all answers correct |
 
 On agent-harness 3.0.0, the git fixes restore the qualification result on every task that the sandbox lets the agent verify.
 
 On Claude Code (`9d20572a-1238-4752-8d13-e2fc4aeda22e`, ten pairs, 2026-12-05 8:52 to 9:01 AM Pacific), both stale-doc-reference tests pass their gate: renaming a linked function 245,244 against 234,349 (−4.4%), editing beside a narrowed dependency 268,839 against 152,736 (−43.2%), all forty answers correct.
 
 **Context target status.** Both stale-doc-reference tests pass on `gpt-5.6-luna` and on Claude Code, and three of the four gated qualification tasks keep a reduction above 35% on `gpt-5.6-luna`. The fourth, Fix deleted-file validation, waits on an agent-harness change that lets `git init` run in a sealed workspace ([post-print/agent-spec#90](https://github.com/post-print/agent-spec/pull/90)). That change shipped in agent-harness and agent-test 6.0.3 on 2026-12-05, which seal outside the temp folder; a live run of this task on that change produced verdicts on both sides. The evals now pin 6.0.3. On 6.x a run without a passing host probe from the last week is only indicative and exits 3; the offline check passes `--allow-indicative`, because it launches no host.
+
+**Fix deleted-file validation on 6.0.3, 2026-12-05** (`978b8e30-0cab-4a9e-8182-6054a6bc297e`, `gpt-5.6-luna` at `c92df15`, five pairs). This is the first clean measurement of the task: the regression tests ran in all ten runs, and every answer on both sides was correct. The test fails on tokens only. Skeleton's median was 474,493 against 692,744 (−31.5%), and the bar is 35%. Three of the five Skeleton runs used fewer tokens than every baseline run, and one used 867,859. Every Skeleton run read the returned `docs/developer/validation.md`, and three also read wide ranges of `src/validate/changed.ts` and its hook test. The verdict is indicative, because the Mac has no passing host probe (its network check fails, as it does on agent-harness main).
 
 
 
