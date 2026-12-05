@@ -64,3 +64,19 @@ export function trackedPaths(root: string): string[] {
 	const proc = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
 	return proc.status === 0 ? proc.stdout.split("\0").filter(Boolean) : [];
 }
+
+/**
+ * Tracked paths whose index (`index`) or index and worktree (`worktree`) content may differ
+ * from HEAD, relative to the root. One git call, so callers can skip per-file reads of HEAD for
+ * every path not listed. Untracked paths are not listed. Null without a HEAD commit or outside a
+ * repository: the caller must then read each file.
+ */
+export function trackedPathsChangedFromHead(root: string, source: FileSource): Set<string> | null {
+	const cached = source === "index" ? ["--cached"] : [];
+	const proc = spawnSync(
+		"git",
+		["diff", ...cached, "--name-only", "-z", "--relative", "--no-renames", "HEAD"],
+		{ cwd: root, encoding: "utf8", maxBuffer: 20_000_000 },
+	);
+	return proc.status === 0 ? new Set(proc.stdout.split("\0").filter(Boolean)) : null;
+}
