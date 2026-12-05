@@ -559,6 +559,16 @@ Every run was correct on both sides. A rereading run prints the whole-file sourc
 
 **Frozen before the run.** `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 10` on `gpt-5.6-luna`. The pilot passes only if the rename test passes its gate (every run correct, Skeleton's median at most the baseline's), the narrowed-dependency test still passes, and at most 2 of 10 Skeleton runs per test reread a returned file. If it passes, the confirmation runs the four gated qualification tasks on `gpt-5.6-luna` (five pairs each, 35% reduction each), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate). If any step fails, the numbers are removed and the result is recorded here.
 
+**Result, 2026-12-05: failed, numbers removed.** Execution `cecb3960-72e3-40e9-9059-a5d716f7d69f`, ten pairs per test.
+
+| Test | Baseline median | Skeleton median | Result | Skeleton runs that reread | Ten-pair control |
+| --- | ---: | ---: | --- | ---: | --- |
+| Rename a linked function | 97,322 | 115,104 (+18.3%) | fails | 5 of 10 | +12.9%, 5 of 10 |
+| Edit beside a narrowed dependency | 82,125 | 67,691 (−17.6%) | passes | 2 of 10 | −6.0%, 4 of 10 |
+
+Every run was correct on both sides. On the rename test, rereads did not change: the same `sed` of the returned files and `package.json` right after the packet, and an `rg` for both names. Neither an instruction at the end of the packet nor a familiar file view stops `gpt-5.6-luna` from checking a rename against the repository itself. Two context iterations in a row have not improved the target.
+
+
 
 
 ### Review iteration 1: whole functions in the diff (pilot `function-context`)
