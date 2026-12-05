@@ -517,6 +517,17 @@ The owner asked for a loop: change Skeleton, rerun, and repeat until it passes t
 
 If any step fails, the line is removed and the result is recorded here.
 
+**Result, 2026-12-05: failed, line removed.** agent-test 3.0.0, Codex 0.154.0, three pairs per test.
+
+| Test | Control (`57b7c4a3-8dca-4454-a1b9-2483df9e892b`) | Pilot (`f8a5a7cf-c01b-4b6d-bcac-1e184bc3a0f8`) |
+| --- | --- | --- |
+| Rename a linked function, median tokens, baseline / Skeleton | 82,343 / 85,200 (+3.5%), fails the gate | 80,568 / 129,639 (+61%), fails the gate |
+| Edit beside a narrowed dependency | 92,400 / 66,051 (−29%), passes | 111,409 / 83,978 (−25%), passes |
+| Skeleton reads or searches of returned files, rename test | 0 in 3 runs | 2 to 3 in each of 3 runs |
+
+Every run was correct on both sides. The control step changes what this iteration was for. On 3.0.0, `gpt-5.6-luna` no longer rereads the returned files: all six control Skeleton runs edited straight from the packet. The +33% and +39% of 2026-10-27 do not reproduce, and the rename test now misses its gate by 3.5%, mostly from one 103k run, which three pairs cannot tell from noise. The `complete` line caused the rereads it was meant to stop. In every pilot rename run, the agent searched the repository for both names and printed the returned files right after the packet. Telling the agent that searching again returns the same text seems to invite it to check. Context targets now need a larger sample of the rename test before another product change.
+
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.

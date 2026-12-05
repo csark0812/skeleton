@@ -74,9 +74,6 @@ describe("context", () => {
 			expect(packet).toContain("reference\tMAX_RETRIES\ttests/billing.test.ts\t1,2");
 			expect(packet).not.toContain("reference\trename");
 			expect(packet).not.toContain("reference\tretryLimit");
-			expect(packet.trimEnd().split("\n").at(-1)).toStartWith(
-				"complete\tsrc/billing/delivery.ts,tests/billing.test.ts\t",
-			);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
@@ -93,7 +90,6 @@ describe("context", () => {
 			const packet = formatContext(evaluateContext({ root, query: "billing retry" }));
 			expect(packet).toContain("source\tsrc/billing/delivery.ts\n");
 			expect(packet).not.toContain("source\tsrc/billing/delivery.ts\twhole-file");
-			expect(packet).not.toContain("complete\tsrc/billing/delivery.ts");
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

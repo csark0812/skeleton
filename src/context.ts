@@ -487,23 +487,6 @@ function formattedReferences(result: ContextResult): string[] {
 	);
 }
 
-/**
- * The packet's last line, when nothing was omitted: the files it returned whole, and that reading
- * them again returns the same text. Some models reread returned files despite the guide
- * (efficacy.md, stale-doc-reference token gate); this puts the fact where they read last.
- */
-function completeLine(result: ContextResult): string[] {
-	const whole = result.documents.flatMap((document) =>
-		[...document.sources, ...document.tests]
-			.filter((item) => item.wholeFile)
-			.map((item) => item.path),
-	);
-	if (whole.length === 0) return [];
-	return [
-		`complete\t${[...new Set(whole)].join(",")}\tThese files are returned whole above, as they are now on disk. Reading, searching, or listing them again returns the same text. Edit from this packet.`,
-	];
-}
-
 export function formatContext(result: ContextResult): string {
 	if (result.documents.length === 0)
 		return (
@@ -515,14 +498,13 @@ export function formatContext(result: ContextResult): string {
 		);
 	const lines = [...result.documents.flatMap(formattedDocument), ...formattedReferences(result)];
 	if (result.omitted.length) lines.push(`omitted\t${result.omitted.join(",")}`);
-	const incomplete =
-		result.omitted.length > 0 ||
-		result.documents.some((document) => document.omittedSources?.length);
-	if (incomplete) {
+	if (
+		result.omitted.length ||
+		result.documents.some((document) => document.omittedSources?.length)
+	) {
 		lines.push(
 			"action\tomitted\tMatched documents or declared source evidence were omitted. Resolve relevant omitted evidence before concluding that guidance agrees with implementation. Narrow the topic or increase --max-chars; use --path only for a known implementation owner. For read-only work, state any remaining evidence limit. A successful context exit does not establish completeness.",
 		);
 	}
-	if (!incomplete) lines.push(...completeLine(result));
 	return `${lines.join("\n\n")}\n`;
 }
