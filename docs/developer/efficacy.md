@@ -12,8 +12,8 @@ This summary points to the sections below. Read them for the conditions of each 
 
 | Claim | Evidence | Open limits |
 | --- | --- | --- |
-| `skeleton context` cuts tokens | 49% to 64% fewer median tokens on four gated `gpt-5.6-luna` tasks, five pairs each ([Current qualification](#current-qualification)). 19% to 33% fewer with Claude Code on the two stale-doc-reference tasks | On those same stale-doc tasks, `gpt-5.6-luna` used 33% to 39% more, because it reread files the packet returned whole ([gate](#stale-doc-reference-token-gate)). All repositories are small, synthetic, or reduced history |
-| The review bundle finds more defects | Under the current contract, 98.0% of 460 seeded-defect checks against 51.7% for a bare diff, a recall win on all six fixtures, and no misses on the one fixture never used for tuning ([`final2`](#the-announced-change-first-pilot-announced-first-then-study-final2)) | One model (`gpt-5.6-luna`), one harness, one day. The contract was tuned over about ten pilots on five of the six fixtures. Tokens are 0.36 to 1.20 times the bare diff's |
+| `skeleton context` cuts tokens | 49% to 64% fewer median tokens on four gated `gpt-5.6-luna` tasks, five pairs each ([Current qualification](#current-qualification)). 19% to 33% fewer with Claude Code on the two stale-doc-reference tasks | On agent-harness 2.3.4, `gpt-5.6-luna` used 33% to 39% more on the stale-doc tasks because it reread returned files. On 3.0.0 it no longer rereads them, and the rename test misses its gate by 3.5% in three pairs ([pilot `context-complete`](#context-iteration-1-a-complete-line-at-the-end-of-the-packet-pilot-context-complete)). All repositories are small, synthetic, or reduced history |
+| The review bundle finds more defects | Under the current contract, 98.0% of 460 seeded-defect checks against 51.7% for a bare diff, a recall win on all six fixtures, and no misses on the one fixture never used for tuning ([`final2`](#the-announced-change-first-pilot-announced-first-then-study-final2)) | The contract was tuned over about ten pilots on five of the six fixtures, on `gpt-5.6-luna`. On Claude Code (`final2-claude`), Skeleton missed nothing, but the bare diff also found everything on `heldout2` and `heldout3`, and the bundle cost 1.4 to 2.5 times the tokens on the real-fix fixtures |
 | The code-regression miss is fixed | Before the `decision` severity, bundle reviewers named the `real` regression in 11 of 49 runs against 41 of 50. Under `final2`, 19 or more of 20 on `real` and 17 of 20 on `heldout2` | Same as the row above |
 | Skeleton helps in real work | Not measured yet. `skeleton_session` events started on 2026-12-04 ([telemetry.md](../telemetry.md#claude-code-plugin-session-summaries)) | Observational, not randomized: sessions in Skeleton repositories differ from others in more than Skeleton |
 
@@ -488,6 +488,20 @@ What this establishes for this model and these six fixtures: recall is a clear w
 
 Each study is scored on its own with `review-report.ts --study <name>`, against the `final2` bars: every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero. Results are recorded here whatever they show. No contract wording changes because of them; a change would be its own study.
 
+**`final2-claude` result, 2026-12-05: two of three bars passed; the recall bar failed on `heldout2` and `heldout3`, where the bare diff also found everything.** Claude Code reviewers, `gpt-5.6-luna` judge, two sessions (34 and 35 in the manifest), twenty pairs per fixture. No round was rerun, dropped, or reordered.
+
+| Fixture | Skeleton minus bare diff | Token ratio | Note |
+| --- | ---: | ---: | --- |
+| `payments` | +14.2 (11.7 to 16.7) | 0.72 (0.65 to 0.81) | commit-message contradiction 20/20 against 3/20 |
+| `notifications` | +16.7 (16.7 to 16.7) | 1.05 (0.97 to 1.12) | commit-message contradiction 20/20 against 0/20 |
+| `real` | +6.7 (1.7 to 13.3) | 1.56 (1.37 to 1.80) | regression 20/20 against 16/20 |
+| `heldout` | +8.3 (1.7 to 15.0) | 1.44 (1.24 to 1.65) | stale document 20/20 against 17/20 |
+| `heldout2` | 0.0 (0.0 to 0.0) | 2.00 (1.77 to 2.28) | both sides 20/20 on every defect |
+| `heldout3` | 0.0 (0.0 to 0.0) | 2.46 (2.21 to 2.73) | both sides 20/20 on every defect |
+| null round | 0.0 (0.0 to 0.0) | 1.00 (0.87 to 1.17) | one session of ten pairs |
+
+Skeleton found every seeded defect in 20 of 20 runs on every fixture, so the no-miss bar passed, and the null round passed. The recall bar fails where the bare diff is already at the ceiling, so no reviewer could beat it. What this shows for Claude Code: the recall gain holds where the bare diff misses things (commit-message contradictions, the `real` regression), but on the real-fix fixtures the bundle costs 1.4 to 2.5 times the tokens for the same findings. On this model, the open problem is cost, not recall.
+
 ### Improvement loop (from 2026-12-05)
 
 The owner asked for a loop: change Skeleton, rerun, and repeat until it passes the bars below. These rules are frozen before the first iteration.
@@ -610,7 +624,7 @@ Default Skeleton initialization adds one owned `AGENTS.md` context guide, which 
 
 ## How correctness is checked
 
-All eighteen paired tests report reliability and token efficiency for correct, complete work. Incorrect outcomes and execution or evaluation errors are recorded without stopping later repetitions. Acceptance assertions run after the report is attached. Twelve comparisons require treatment correctness; the seeded-defect review reports detection per check instead, because missing one seeded defect is the measurement. Three efficiency qualifications and the narrowed-dependency overhead test require baseline correctness in every run. The staged-endpoint qualification instead requires at least 60% matched correct pairs because baseline reliability is measured but is not a package outcome; the stale-doc-reference rename likewise measures baseline correctness without requiring it. Installation and authority tests check behavior without a token-saving requirement.
+All nineteen paired tests report reliability and token efficiency for correct, complete work. Incorrect outcomes and execution or evaluation errors are recorded without stopping later repetitions. Acceptance assertions run after the report is attached. Twelve comparisons require treatment correctness; the seeded-defect review reports detection per check instead, because missing one seeded defect is the measurement. Three efficiency qualifications and the narrowed-dependency overhead test require baseline correctness in every run. The staged-endpoint qualification instead requires at least 60% matched correct pairs because baseline reliability is measured but is not a package outcome; the stale-doc-reference rename likewise measures baseline correctness without requiring it. Installation and authority tests check behavior without a token-saving requirement.
 
 | Tests | Direct checks | Judge responsibility |
 | --- | --- | --- |
@@ -654,7 +668,7 @@ Caught run or evaluation errors do not stop later repetitions. A global test tim
 ## Commands
 
 ```bash
-# Build, regenerate fixtures, discover twenty-four tests, and run offline SDK contracts. No live agents.
+# Build, regenerate fixtures, discover twenty-five tests, and run offline SDK contracts. No live agents.
 bun run agent:test:check
 
 # One paired live comparison per task by default, using Codex.
@@ -666,10 +680,10 @@ bun scripts/run-efficacy.ts --scenario find-billing-rules
 # Diagnostic single pair; not a reliability claim.
 bun scripts/run-efficacy.ts --scenario find-billing-rules --runs 1
 
-# All twenty-four agent and judge tests, using the default OpenAI agent.
+# All twenty-five agent and judge tests, using the default OpenAI agent.
 bunx agent-test test
 
-# Explicit optional matrix for the eighteen paired tasks: Cursor, Claude, and OpenAI Codex.
+# Explicit optional matrix for the nineteen paired tasks: Cursor, Claude, and OpenAI Codex.
 bun run agent:test:matrix
 ```
 
