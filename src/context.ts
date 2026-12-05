@@ -442,21 +442,10 @@ function excerptHeader(kind: "source" | "test", item: ContextSource): string {
 	return item.wholeFile ? `${kind}\t${item.path}\twhole-file` : `${kind}\t${item.path}`;
 }
 
-/**
- * A whole file carries line numbers, as an agent's own file view does, so the agent can edit from
- * the packet instead of printing the file again to find lines (efficacy.md, context iteration 2).
- */
-function excerptText(item: ContextSource): string {
-	if (!item.wholeFile) return item.excerpt;
-	const lines = item.excerpt.replace(/\n$/, "").split("\n");
-	const width = String(lines.length).length;
-	return lines.map((line, index) => `${String(index + 1).padStart(width)}\t${line}`).join("\n");
-}
-
 function formattedTests(tests: ContextSource[]): string[] {
 	return tests.flatMap((test) => [
 		excerptHeader("test", test),
-		excerptText(test),
+		test.excerpt,
 		...(test.command ? [`test-command\t${test.command}`] : []),
 	]);
 }
@@ -470,7 +459,7 @@ function formattedDocument(document: ContextDocument): string[] {
 			`action\t${document.path}\tReturned source excerpts are authoritative current behavior. Preserve every unrelated source value exactly. Before finishing, compare every claim in the final document with those sources, update every stale claim, and never copy a stale document value over a source value.`,
 		);
 		for (const source of document.sources)
-			lines.push(excerptHeader("source", source), excerptText(source));
+			lines.push(excerptHeader("source", source), source.excerpt);
 		lines.push(...formattedTests(document.tests));
 		lines.push(`stale-document\t${document.path}`, document.excerpt);
 		return lines;
@@ -486,7 +475,7 @@ function formattedDocument(document: ContextDocument): string[] {
 	}
 	lines.push(document.excerpt);
 	for (const source of document.sources)
-		lines.push(excerptHeader("source", source), excerptText(source));
+		lines.push(excerptHeader("source", source), source.excerpt);
 	lines.push(...formattedTests(document.tests));
 	return lines;
 }

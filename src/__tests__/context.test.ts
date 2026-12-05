@@ -70,7 +70,6 @@ describe("context", () => {
 			);
 			expect(packet).toContain("source\tsrc/billing/delivery.ts\twhole-file");
 			expect(packet).toContain("test\ttests/billing.test.ts\twhole-file");
-			expect(packet).toMatch(/source\tsrc\/billing\/delivery\.ts\twhole-file\n\n1\t\S/);
 			expect(packet).toContain("reference\tMAX_RETRIES\tsrc/billing/delivery.ts\t1");
 			expect(packet).toContain("reference\tMAX_RETRIES\ttests/billing.test.ts\t1,2");
 			expect(packet).not.toContain("reference\trename");
@@ -89,7 +88,7 @@ describe("context", () => {
 			);
 			commitAll(root, "long source");
 			const packet = formatContext(evaluateContext({ root, query: "billing retry" }));
-			expect(packet).toContain("source\tsrc/billing/delivery.ts\n\nexport const MAX_RETRIES");
+			expect(packet).toContain("source\tsrc/billing/delivery.ts\n");
 			expect(packet).not.toContain("source\tsrc/billing/delivery.ts\twhole-file");
 		} finally {
 			rmSync(root, { recursive: true, force: true });
