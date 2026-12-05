@@ -619,7 +619,11 @@ PostPrint-shaped task (`a74921fa-4b7a-4dad-a4e8-5cfddcd49d40`) passes: 83,321 ag
 | PostPrint-shaped | −70.8% | passes |
 | Fix deleted-file validation | −21.7%, −4.9% | cannot be scored on 3.0.0 |
 
-On agent-harness 3.0.0, the git fixes restore the qualification result on every task that the sandbox lets the agent verify. The Claude Code stale-doc-reference runs follow.
+On agent-harness 3.0.0, the git fixes restore the qualification result on every task that the sandbox lets the agent verify.
+
+On Claude Code (`9d20572a-1238-4752-8d13-e2fc4aeda22e`, ten pairs, 2026-12-05 8:52 to 9:01 AM Pacific), both stale-doc-reference tests pass their gate: renaming a linked function 245,244 against 234,349 (−4.4%), editing beside a narrowed dependency 268,839 against 152,736 (−43.2%), all forty answers correct.
+
+**Context target status.** Both stale-doc-reference tests pass on `gpt-5.6-luna` and on Claude Code, and three of the four gated qualification tasks keep a reduction above 35% on `gpt-5.6-luna`. The fourth, Fix deleted-file validation, waits on an agent-harness change that lets `git init` run in a sealed workspace ([post-print/agent-spec#90](https://github.com/post-print/agent-spec/pull/90)).
 
 
 
