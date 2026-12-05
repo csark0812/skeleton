@@ -382,5 +382,29 @@
 		"real": "6358fe11-869a-44eb-8f52-323387a4ed70",
 		"heldout": "a935c957-ba30-4f0a-bbdc-4beeb2c03b93",
 		"heldout2": "bfeafa36-4fcb-4a52-8d0c-03249057ed30"
+	},
+	{
+		"confirmatory": true,
+		"study": "no-experiments",
+		"host": "claude",
+		"day": "2026-12-05",
+		"catalogBefore": null,
+		"catalogAfter": null,
+		"real": "0eb49f41-01e5-4037-9115-ec3c9c4281e2",
+		"heldout": "4c91b0ce-7ad3-4c46-8a01-9c40ee02a91d",
+		"heldout2": "c2f13f21-d48b-4550-a77e-6c8aed2274fe",
+		"heldout3": "3d50a4ad-0531-46ed-adde-538b4903b91b"
+	},
+	{
+		"confirmatory": true,
+		"study": "no-experiments",
+		"day": "2026-12-05",
+		"catalogBefore": "63ca349feffa",
+		"catalogAfter": "63ca349feffa",
+		"payments": "a2f81e42-2533-443d-afc0-24d7a17018ae",
+		"notifications": "635fb2d5-54d8-4469-8019-4e2e7bd4afb6",
+		"real": "b1a1e851-398a-4c3e-bc93-ab173c0130c6",
+		"heldout": "22afba34-6dc4-4293-8665-44d32eda3581",
+		"heldout2": "61764597-00aa-4bdc-8e3f-114e8c00ac95"
 	}
 ]
