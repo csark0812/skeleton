@@ -60,7 +60,7 @@
 		"pack:efficacy-vendor": "bun scripts/pack-efficacy-vendor.ts",
 		"prepack": "bun run check && bun scripts/verify-package.ts",
 		"agent:test:prepare": "bun run build && bun scripts/write-efficacy-fixtures.ts && bun scripts/efficacy/write-history.ts && bun scripts/efficacy/write-tradeoffs.ts && bun scripts/pack-efficacy-vendor.ts",
-		"agent:test:offline": "agent-test test --config=agent-test.offline.config.ts"
+		"agent:test:offline": "agent-test test --config=agent-test.offline.config.ts --allow-indicative"
 	},
 	"dependencies": {
 		"typescript": "6.0.3"
@@ -68,8 +68,8 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.5.13",
 		"@cursor/sdk": "^1.0.40",
-		"@post-print/agent-harness": "3.0.0",
-		"@post-print/agent-test": "3.0.0",
+		"@post-print/agent-harness": "6.0.3",
+		"@post-print/agent-test": "6.0.3",
 		"@types/bun": "1.4.2",
 		"@types/github-slugger": "2.0.0",
 		"ajv": "8.20.0",

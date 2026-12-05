@@ -623,7 +623,7 @@ On agent-harness 3.0.0, the git fixes restore the qualification result on every 
 
 On Claude Code (`9d20572a-1238-4752-8d13-e2fc4aeda22e`, ten pairs, 2026-12-05 8:52 to 9:01 AM Pacific), both stale-doc-reference tests pass their gate: renaming a linked function 245,244 against 234,349 (−4.4%), editing beside a narrowed dependency 268,839 against 152,736 (−43.2%), all forty answers correct.
 
-**Context target status.** Both stale-doc-reference tests pass on `gpt-5.6-luna` and on Claude Code, and three of the four gated qualification tasks keep a reduction above 35% on `gpt-5.6-luna`. The fourth, Fix deleted-file validation, waits on an agent-harness change that lets `git init` run in a sealed workspace ([post-print/agent-spec#90](https://github.com/post-print/agent-spec/pull/90)).
+**Context target status.** Both stale-doc-reference tests pass on `gpt-5.6-luna` and on Claude Code, and three of the four gated qualification tasks keep a reduction above 35% on `gpt-5.6-luna`. The fourth, Fix deleted-file validation, waits on an agent-harness change that lets `git init` run in a sealed workspace ([post-print/agent-spec#90](https://github.com/post-print/agent-spec/pull/90)). That change shipped in agent-harness and agent-test 6.0.3 on 2026-12-05, which seal outside the temp folder; a live run of this task on that change produced verdicts on both sides. The evals now pin 6.0.3. On 6.x a run without a passing host probe from the last week is only indicative and exits 3; the offline check passes `--allow-indicative`, because it launches no host.
 
 
 
