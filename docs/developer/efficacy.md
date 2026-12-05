@@ -508,7 +508,8 @@ The owner asked for a loop: change Skeleton, rerun, and repeat until it passes t
 
 **Targets.**
 
-- **Review:** the `final2` bars, on `gpt-5.6-luna` and on Claude Code. Every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero.
+- **Review:** the `final2` bars, on `gpt-5.6-luna`. Every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero.
+- **Review on Claude Code (owner's decision, 2026-12-05, made after seeing `final2-claude`):** every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval does not fall below zero on any fixture, a null round within 10 points of zero, and a token ratio whose point estimate is at most 1.0 on every fixture. The recall bar of the `gpt-5.6-luna` target cannot pass where the bare diff finds everything, so on this host the loop works on cost.
 - **Context:** both stale-doc-reference tests pass their token gate on `gpt-5.6-luna` (Skeleton's median at most the baseline's, every run correct), Claude Code still passes them, and the four gated qualification tasks keep a 35% reduction on `gpt-5.6-luna`.
 
 **Development and held-out fixtures.** Iterations tune only on development fixtures. Review: `payments`, `notifications`, `real`, `heldout`, and `heldout2`. Context: the two stale-doc-reference tests. A change counts only after it passes on fixtures that no iteration has used. Review: `heldout3` once, then each new held-out fixture once. Context: the four qualification tasks and the PostPrint-shaped task. A held-out fixture that has shaped a change becomes a development fixture, as `heldout2` did.
