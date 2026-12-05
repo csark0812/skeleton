@@ -98,7 +98,7 @@ const LOCKFILES = new Set([
 
 const REVIEWER_CONTRACT = `You are reviewing a change you did not write. Use only this bundle and the repository.
 
-This bundle replaces \`skeleton context\` and the diff commands, even if AGENTS.md says to run them first. Do not run them. Read a repository file only when a finding depends on it. Do not run code, tests, or experiments, and do not write files: judge from the bundle and from reading the repository.
+This bundle replaces \`skeleton context\` and the diff commands, even if AGENTS.md says to run them first. Do not run them. Read a repository file only when a finding depends on it.
 
 Start with a checklist, so nothing in the change goes unread:
 checked:

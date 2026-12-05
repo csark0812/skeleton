@@ -606,6 +606,20 @@ On Claude Code every seeded defect was found in 10 of 10 Skeleton runs; on `gpt-
 
 **Frozen before any run.** The rounds and bars of pilot `function-context`, under `--study=no-experiments`: on Claude Code, every round's token ratio below its `final2-claude` estimate (1.56, 1.44, 2.00, 2.46) and every seeded defect in at least 9 of 10 Skeleton runs; on `gpt-5.6-luna`, every seeded defect in at least 9 of 10 Skeleton runs and every recall difference above zero. If both pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each. If either fails, the sentence is removed and the result recorded here.
 
+**Result, 2026-12-05: failed on both hosts, sentence removed.** Session 38 (Claude Code) and 39 (`gpt-5.6-luna`), ten pairs per round.
+
+| Round | Claude Code token ratio (`final2-claude`) | `gpt-5.6-luna` recall difference | `gpt-5.6-luna` Skeleton defects below 9 of 10 |
+| --- | ---: | ---: | --- |
+| `payments` | not run | +30.0 (23.3 to 36.7) | stale document 8 |
+| `notifications` | not run | +28.3 (21.7 to 36.7) | none |
+| `real` | 1.27 (1.56) | +53.3 (43.3 to 63.3) | none |
+| `heldout` | 1.58 (1.44), fails | +66.7 (66.7 to 66.7) | none |
+| `heldout2` | 1.78 (2.00) | +66.7 (40.0 to 90.0) | regression 7, stale document 7 |
+| `heldout3` | 2.14 (2.46) | not run | |
+
+On Claude Code no Skeleton run ran code or wrote files, against every `real` run in `final2-claude`, and three of four rounds got cheaper. Skeleton reviewers still made more tool calls than the bare diff (6.5 to 10 against 3 to 6). One Claude Code `real` run failed on a workspace escape in the harness (a `Grep` outside the sealed workspace), so `real` has nine pairs. On `gpt-5.6-luna`, the sentence may also have cut checks that found the `heldout2` regression and stale document; that is an inference from the counts, not from traces. Executions: Claude `0eb49f41`, `4c91b0ce`, `c2f13f21`, `3d50a4ad`; luna `a2f81e42`, `635fb2d5`, `b1a1e851`, `22afba34`, `61764597`.
+
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
