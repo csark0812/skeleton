@@ -1,18 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import Ajv from "ajv";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
+import { moduleDirectory } from "../../module-dir.ts";
 import { validateDraftPathPrefixes } from "../core/draft.ts";
 import type { SkeletonConfig } from "./types.ts";
 
 const SCHEMA_CANDIDATES = [
 	// src/audit/config/load.ts → ../../../schemas
-	join(dirname(fileURLToPath(import.meta.url)), "../../../schemas/config.schema.json"),
+	join(moduleDirectory(import.meta.url), "../../../schemas/config.schema.json"),
 	// dist/cli.js → ../schemas
-	join(dirname(fileURLToPath(import.meta.url)), "../schemas/config.schema.json"),
+	join(moduleDirectory(import.meta.url), "../schemas/config.schema.json"),
 ];
 
 const ROOT_CONFIG_TOML = "skeleton.toml";

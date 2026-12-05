@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/init/** -->
+<!-- review-deps: paths=src/init/**,src/module-dir.ts -->
 
 Install path runs `runInit` (`InitOptions` / `InitResult`); `--skills` builds `skillsAddArgs` for the skills CLI.
 
@@ -24,6 +24,10 @@ A packet with review actions or omitted evidence is incomplete; resolve relevant
 ## Config
 
 Open `skeleton.toml` and set `scan.include` / `scan.exclude` / optional `deny.paths` for your layout. See [config](config.md).
+
+## Agent sandboxes
+
+Some agent harnesses run commands with `NODE_OPTIONS=--preserve-symlinks-main`, for example agent-harness 3.0.0 in a sealed workspace. Node then reports `node_modules/.bin/skeleton` as the CLI's own path. Skeleton resolves its real path before it looks for its templates and schemas (`moduleDirectory`), so `npx skeleton` still works there.
 
 ## Pre-commit
 

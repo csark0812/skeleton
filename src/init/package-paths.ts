@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { moduleDirectory } from "../module-dir.ts";
 
-const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+const MODULE_DIR = moduleDirectory(import.meta.url);
 
 const PACKAGE_ROOT_CANDIDATES = [join(MODULE_DIR, "../.."), join(MODULE_DIR, "..")];
 
