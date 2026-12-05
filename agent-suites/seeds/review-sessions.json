@@ -358,5 +358,29 @@
 		"heldout": "43810c07-819a-48d2-b90b-62dcd401ef4e",
 		"heldout2": "ae926a73-5eb6-45a6-8e69-10d1636ff38e",
 		"heldout3": "37abf0a4-ee14-4958-a814-6d1ced83d498"
+	},
+	{
+		"confirmatory": true,
+		"study": "function-context",
+		"host": "claude",
+		"day": "2026-12-05",
+		"catalogBefore": null,
+		"catalogAfter": null,
+		"real": "9e9a3835-47ea-418d-b72b-648f76372d75",
+		"heldout": "eb935f56-229f-4598-95e4-d3d777942fea",
+		"heldout2": "c6ec341e-3017-43db-a71d-fa8a7c1672d8",
+		"heldout3": "1cfa65e5-ccc8-4372-adca-2da3281bd5cd"
+	},
+	{
+		"confirmatory": true,
+		"study": "function-context",
+		"day": "2026-12-05",
+		"catalogBefore": "63ca349feffa",
+		"catalogAfter": "63ca349feffa",
+		"payments": "d938b246-1f5e-4a09-ae06-aef1157dc82e",
+		"notifications": "922819e5-730b-4919-8d4d-e532ee4c0d0a",
+		"real": "6358fe11-869a-44eb-8f52-323387a4ed70",
+		"heldout": "a935c957-ba30-4f0a-bbdc-4beeb2c03b93",
+		"heldout2": "bfeafa36-4fcb-4a52-8d0c-03249057ed30"
 	}
 ]
