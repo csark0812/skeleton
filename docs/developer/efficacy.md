@@ -12,7 +12,7 @@ This summary points to the sections below. Read them for the conditions of each 
 
 | Claim | Evidence | Open limits |
 | --- | --- | --- |
-| `skeleton context` cuts tokens | 49% to 64% fewer median tokens on four gated `gpt-5.6-luna` tasks, five pairs each ([Current qualification](#current-qualification)). 19% to 33% fewer with Claude Code on the two stale-doc-reference tasks | On agent-harness 2.3.4, `gpt-5.6-luna` used 33% to 39% more on the stale-doc tasks because it reread returned files. On 3.0.0 it no longer rereads them, and the rename test misses its gate by 3.5% in three pairs ([pilot `context-complete`](#context-iteration-1-a-complete-line-at-the-end-of-the-packet-pilot-context-complete)). All repositories are small, synthetic, or reduced history |
+| `skeleton context` cuts tokens | 49% to 64% fewer median tokens on four gated `gpt-5.6-luna` tasks, five pairs each ([Current qualification](#current-qualification)). 19% to 33% fewer with Claude Code on the two stale-doc-reference tasks | On agent-harness 2.3.4, `gpt-5.6-luna` used 33% to 39% more on the stale-doc tasks because it reread returned files. On 3.0.0 it still rereads them in about half the runs, and the rename test misses its gate by 12.9% in ten pairs ([pilot `context-complete`](#context-iteration-1-a-complete-line-at-the-end-of-the-packet-pilot-context-complete)). All repositories are small, synthetic, or reduced history |
 | The review bundle finds more defects | Under the current contract, 98.0% of 460 seeded-defect checks against 51.7% for a bare diff, a recall win on all six fixtures, and no misses on the one fixture never used for tuning ([`final2`](#the-announced-change-first-pilot-announced-first-then-study-final2)) | The contract was tuned over about ten pilots on five of the six fixtures, on `gpt-5.6-luna`. On Claude Code (`final2-claude`), Skeleton missed nothing, but the bare diff also found everything on `heldout2` and `heldout3`, and the bundle cost 1.4 to 2.5 times the tokens on the real-fix fixtures |
 | The code-regression miss is fixed | Before the `decision` severity, bundle reviewers named the `real` regression in 11 of 49 runs against 41 of 50. Under `final2`, 19 or more of 20 on `real` and 17 of 20 on `heldout2` | Same as the row above |
 | Skeleton helps in real work | Not measured yet. `skeleton_session` events started on 2026-12-04 ([telemetry.md](../telemetry.md#claude-code-plugin-session-summaries)) | Observational, not randomized: sessions in Skeleton repositories differ from others in more than Skeleton |
@@ -542,7 +542,23 @@ If any step fails, the line is removed and the result is recorded here.
 | Edit beside a narrowed dependency | 92,400 / 66,051 (−29%), passes | 111,409 / 83,978 (−25%), passes |
 | Skeleton reads or searches of returned files, rename test | 0 in 3 runs | 2 to 3 in each of 3 runs |
 
-Every run was correct on both sides. The control step changes what this iteration was for. On 3.0.0, `gpt-5.6-luna` no longer rereads the returned files: all six control Skeleton runs edited straight from the packet. The +33% and +39% of 2026-10-27 do not reproduce, and the rename test now misses its gate by 3.5%, mostly from one 103k run, which three pairs cannot tell from noise. The `complete` line caused the rereads it was meant to stop. In every pilot rename run, the agent searched the repository for both names and printed the returned files right after the packet. Telling the agent that searching again returns the same text seems to invite it to check. Context targets now need a larger sample of the rename test before another product change.
+Every run was correct on both sides. In three control pairs, no Skeleton run reread a returned file. The ten-pair control below shows that was chance. The `complete` line caused the rereads it was meant to stop. In every pilot rename run, the agent searched the repository for both names and printed the returned files right after the packet. Telling the agent that searching again returns the same text seems to invite it to check. Context targets now need a larger sample of the rename test before another product change.
+
+**Ten-pair control, 2026-12-05** (`805d2e56-fd56-4fd3-97c5-7c592a84b0cf`, unchanged package). Rereads still happen on 3.0.0, in about half the runs, and they decide the gate.
+
+| Test | Baseline median | Skeleton median | Result | Skeleton runs that reread | Their median / the others' |
+| --- | ---: | ---: | --- | ---: | ---: |
+| Rename a linked function | 96,369 | 108,774 (+12.9%) | fails | 5 of 10 | 132.0k / 71.4k |
+| Edit beside a narrowed dependency | 82,323 | 77,346 (−6.0%) | passes | 4 of 10 | 121.1k / 66.5k |
+
+Every run was correct on both sides. A rereading run prints the whole-file sources, the document, and `package.json` with `sed` right after the packet, and most also search for the symbol with `rg`. On the rename test, runs that edit straight from the packet cost about 26% less than the baseline, and runs that reread cost about 37% more.
+
+### Context iteration 2: line numbers in whole-file excerpts (pilot `context-numbered`)
+
+**Question.** Rereading runs print the returned files with `sed`, the same view a Codex agent uses to find lines before an edit. Do line numbers in the packet remove that step? A `whole-file` excerpt now carries line numbers, as `cat -n` prints them. Partial excerpts do not change, and nothing else changes.
+
+**Frozen before the run.** `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 10` on `gpt-5.6-luna`. The pilot passes only if the rename test passes its gate (every run correct, Skeleton's median at most the baseline's), the narrowed-dependency test still passes, and at most 2 of 10 Skeleton runs per test reread a returned file. If it passes, the confirmation runs the four gated qualification tasks on `gpt-5.6-luna` (five pairs each, 35% reduction each), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate). If any step fails, the numbers are removed and the result is recorded here.
+
 
 
 ### Review iteration 1: whole functions in the diff (pilot `function-context`)
