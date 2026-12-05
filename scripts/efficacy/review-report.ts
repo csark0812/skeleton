@@ -238,6 +238,7 @@ type SessionManifest = {
 	heldout?: string;
 	heldout2?: string;
 	heldout3?: string;
+	heldout4?: string;
 }[];
 const FIXTURE_ROUNDS = [
 	"payments",
@@ -246,6 +247,7 @@ const FIXTURE_ROUNDS = [
 	"heldout",
 	"heldout2",
 	"heldout3",
+	"heldout4",
 ] as const;
 
 function loadSession(entry: SessionManifest[number]): SessionResult {
