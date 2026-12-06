@@ -671,6 +671,16 @@ Every Skeleton answer was correct. The deleted-file result is the same as withou
 
 **Frozen before any run, 2026-12-06,** with the same steps, bars, and confirmation as iteration 4: on `gpt-5.6-luna` with agent-harness 6.0.3, `bun scripts/run-efficacy.ts --scenario fix-deleted-file-validation --runs 10` must reduce median tokens by at least 35% with every answer correct, and `--scenario stale-doc-reference --runs 10` must pass both gates. Reads of code outside the packet are counted from the traces and reported. If it passes, the confirmation runs the held-out staged billing and PostPrint-shaped tasks (five pairs each, 35% each), Find billing rules as a regression check (ten pairs, 35%), and both stale-doc-reference tests on Claude Code (ten pairs each). If any step fails, the change is reverted and the result is recorded here. This is the fifth context iteration and the second in a row after `git-once`; one more without a gain meets the stop rule.
 
+**Result, 2026-12-06: failed, change reverted.** `gpt-5.6-luna`, agent-harness 6.0.3, ten pairs per test, at `bbaca18`.
+
+| Test | Baseline median | Skeleton median | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Fix deleted-file validation (`bd6b821e`) | 539,580 | 468,765 | −13.1% | fails: below 35%, and two baseline answers did not name the focused tests |
+| Rename a linked function (`61626b09`) | 112,587 | 65,273 | −42.0% | passes |
+| Edit beside a narrowed dependency (`61626b09`) | 97,776 | 79,352 | −18.8% | passes |
+
+Every Skeleton answer was correct. The stale-doc packets return whole files and have no callees, so their packets did not change; their spread across iterations 3 to 5 (rename −26.6%, −18.2%, −42.0%) is run-to-run variation. On the deleted-file task the change did not deliver what it aimed at. Ranked by request terms, the bodies went to result-building functions (`resultFor`, `evaluateBucketAudits`, `pathRequiresReviewCoverage`); `resolvePaths` got a line range without its body in 9 of 10 runs, so its own callee `gitDiffChangedFiles` was never returned. Five runs still read code outside the packet, and every run printed wide ranges of a returned source or test (54 reads, against 35 in iteration 4). The baseline median moved from 715,299 to 539,580 between two runs a few hours apart, a swing larger than the gap to the bar, so ten pairs cannot resolve a change of a few points on this task. This is the second context iteration in a row without a gain.
+
 ### Review iteration 1: whole functions in the diff (pilot `function-context`)
 
 **Why.** On Claude Code, Skeleton reviewers cost 1.4 to 2.5 times the bare diff on the real-fix fixtures (`final2-claude`). Almost all of the extra is cache reads: the conversation is sent again on each model call, and Skeleton reviewers make more tool calls (median 7 to 9.5 against 3 to 7) while carrying a 12k to 16k character bundle. They never rerun the full diff, but 14 to 20 of 20 runs per fixture open or grep a changed file, because the bundle's diff shows hunks only. That breakdown used `heldout3`'s runs, so `heldout3` is a development fixture from here on, and `heldout4` is the held-out fixture.
