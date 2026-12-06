@@ -386,4 +386,31 @@ Billing webhooks retry once after a failed delivery.
 			rmSync(root, { recursive: true, force: true });
 		}
 	});
+
+	it("cuts partial excerpts at whole lines and names their line range", () => {
+		const root = makeRepo();
+		try {
+			const body = Array.from(
+				{ length: 200 },
+				(_, line) => `export const filler${line} = ${line};`,
+			);
+			body[120] = "export function deletedSourceIsExempt() { return true; }";
+			writeFileSync(join(root, "src/billing/delivery.ts"), body.join("\n"));
+			const result = evaluateContext({
+				root,
+				query: "billing deleted source exempt",
+				maxChars: 2_000,
+			});
+			const excerpt = result.documents[0]?.sources[0]?.excerpt ?? "";
+			const [header, ...rest] = excerpt.split("\n");
+			const range = /^… lines (\d+)-(\d+)$/.exec(header ?? "");
+			expect(range).not.toBeNull();
+			const first = Number(range?.[1]);
+			expect(rest[0]).toBe(body[first - 1]);
+			expect(first).toBeLessThanOrEqual(121);
+			expect(excerpt).toContain(body[120]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
 });

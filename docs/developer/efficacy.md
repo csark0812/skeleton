@@ -644,6 +644,17 @@ On Claude Code (`9d20572a-1238-4752-8d13-e2fc4aeda22e`, ten pairs, 2026-12-05 8:
 
 
 
+### Context iteration 4: whole-line excerpts with line ranges (pilot `line-ranges`)
+
+**Question.** On agent-harness 6.0.3, Fix deleted-file validation ran cleanly for the first time and missed its bar: −31.5% against 35% (`978b8e30`). Its sources are too large to return whole. Their partial excerpts were character windows that started and ended mid-line, with no position in the file. Every Skeleton run that missed the bar printed wide ranges of `src/validate/changed.ts` and its hook test with `sed -n '1,260p'`, because it needed lines to edit and the packet could not tell it where they were. The owner chose one more context iteration on 2026-12-06. Now each part of a partial excerpt is whole lines and starts with `… lines <first>-<last>`, so an agent can edit from it or read exactly that range. Whole-file excerpts and the budget do not change. Because this task shaped the change, it becomes a development task, as Find billing rules did in iteration 3.
+
+**Frozen before any run, 2026-12-06,** on `gpt-5.6-luna` with agent-harness 6.0.3, against the five-pair control above.
+
+1. **Pilot:** `bun scripts/run-efficacy.ts --scenario fix-deleted-file-validation --runs 10` and `--scenario stale-doc-reference --runs 10`. It passes only if Fix deleted-file validation reduces median tokens by at least 35% with every answer correct, and both stale-doc-reference tests pass their gate (every run correct, Skeleton's median at most the baseline's). Wide reads of returned sources are counted from the traces and reported.
+2. **Confirmation,** only if the pilot passes: the held-out staged billing and PostPrint-shaped tasks on `gpt-5.6-luna` (five pairs each, 35% reduction each), Find billing rules as a regression check (ten pairs, 35% reduction), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate), between 8 AM and 10 PM Pacific.
+
+If any step fails, the change is reverted and the result is recorded here. This is the fourth context iteration; the stop rule counts it.
+
 ### Review iteration 1: whole functions in the diff (pilot `function-context`)
 
 **Why.** On Claude Code, Skeleton reviewers cost 1.4 to 2.5 times the bare diff on the real-fix fixtures (`final2-claude`). Almost all of the extra is cache reads: the conversation is sent again on each model call, and Skeleton reviewers make more tool calls (median 7 to 9.5 against 3 to 7) while carrying a 12k to 16k character bundle. They never rerun the full diff, but 14 to 20 of 20 runs per fixture open or grep a changed file, because the bundle's diff shows hunks only. That breakdown used `heldout3`'s runs, so `heldout3` is a development fixture from here on, and `heldout4` is the held-out fixture.
