@@ -18,6 +18,7 @@ import {
 import { normalizeRelPath } from "./audit/core/shared.ts";
 import { collectSsotEntries } from "./audit/core/ssot-collect.ts";
 import { type DocumentImpact, staleDocuments } from "./audit/core/stale-documents.ts";
+import { type ContextCallee, calleeDefinitions } from "./context-callees.ts";
 
 const DEFAULT_MAX_CHARS = 12_000;
 const EXCERPT_MAX_CHARS = 3_600;
@@ -62,6 +63,8 @@ interface ContextDocument {
 	excerpt: string;
 	sources: ContextSource[];
 	tests: ContextSource[];
+	/** Functions the code around partial source excerpts calls. */
+	callees: ContextCallee[];
 	review: ContextReview;
 	reviewReasons?: string[];
 	omittedSources?: string[];
@@ -425,21 +428,14 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 		),
 	};
 	const documents = selected.map(({ entry, content, dependencies }) => {
-		const sourceEntries = dependencies.map((path) => ({
-			path,
-			content: readRepoText(options.root, path, source),
-		}));
+		const sourceEntries = readSources(options.root, dependencies, source);
 		const excerptTerms = target ? target.split(/[/.]/).filter(Boolean) : terms;
 		const documentExcerpt = excerpt(content, Math.floor(packetBudget / 3), excerptTerms);
 		const tests = focusedTests(options.root, dependencies, source);
 		const testBudget =
 			tests.length > 0 ? Math.min(EXCERPT_WINDOW_CHARS, Math.floor(packetBudget / 4)) : 0;
 		const sourceExcerpts = boundedExcerpts(
-			sourceEntries.flatMap((dependency) =>
-				dependency.content === null || isBinaryText(dependency.content)
-					? []
-					: [{ path: dependency.path, excerpt: dependency.content }],
-			),
+			textSources(sourceEntries),
 			packetBudget - documentExcerpt.length - testBudget,
 			excerptTerms,
 		);
@@ -449,12 +445,19 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 			excerptTerms,
 		);
 		const returnedSources = new Set(sourceExcerpts.items.map(({ path }) => path));
+		const callees = calleeDefinitions({
+			root: options.root,
+			source,
+			sources: withContent(sourceExcerpts.items, sourceEntries),
+			terms: excerptTerms,
+		});
 		return {
 			path: entry.path,
 			summary: entry.summary,
 			excerpt: documentExcerpt,
 			sources: sourceExcerpts.items,
 			tests: testExcerpts.items,
+			callees,
 			omittedSources: dependencies.filter((path) => !returnedSources.has(path)),
 			...reviewStatus({
 				root: options.root,
@@ -474,6 +477,25 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 	};
 }
 
+function textSources(entries: { path: string; content: string | null }[]): ContextSource[] {
+	return entries.flatMap(({ path, content }) =>
+		content === null || isBinaryText(content) ? [] : [{ path, excerpt: content }],
+	);
+}
+
+function readSources(root: string, paths: string[], source: FileSource) {
+	return paths.map((path) => ({ path, content: readRepoText(root, path, source) }));
+}
+
+function withContent(items: ContextSource[], entries: { path: string; content: string | null }[]) {
+	return items.map((item) => ({
+		path: item.path,
+		excerpt: item.excerpt,
+		wholeFile: item.wholeFile ?? false,
+		content: entries.find((entry) => entry.path === item.path)?.content ?? "",
+	}));
+}
+
 /** A `whole-file` excerpt is the entire file: nothing is left to read. */
 function excerptHeader(kind: "source" | "test", item: ContextSource): string {
 	return item.wholeFile ? `${kind}\t${item.path}\twhole-file` : `${kind}\t${item.path}`;
@@ -487,6 +509,14 @@ function formattedTests(tests: ContextSource[]): string[] {
 	]);
 }
 
+/** A callee without a body did not fit the budget; its line range says where to read. */
+function formattedCallees(callees: ContextCallee[]): string[] {
+	return callees.flatMap((callee) => {
+		const header = `callee\t${callee.path}\tlines ${callee.first}-${callee.last}\t${callee.name}`;
+		return callee.body ? [header, callee.body] : [header];
+	});
+}
+
 function formattedDocument(document: ContextDocument): string[] {
 	const lines = [`document\t${document.path}\t${document.review}`];
 	if (document.omittedSources?.length)
@@ -497,6 +527,7 @@ function formattedDocument(document: ContextDocument): string[] {
 		);
 		for (const source of document.sources)
 			lines.push(excerptHeader("source", source), source.excerpt);
+		lines.push(...formattedCallees(document.callees));
 		lines.push(...formattedTests(document.tests));
 		lines.push(`stale-document\t${document.path}`, document.excerpt);
 		return lines;
@@ -513,6 +544,7 @@ function formattedDocument(document: ContextDocument): string[] {
 	lines.push(document.excerpt);
 	for (const source of document.sources)
 		lines.push(excerptHeader("source", source), source.excerpt);
+	lines.push(...formattedCallees(document.callees));
 	lines.push(...formattedTests(document.tests));
 	return lines;
 }

@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/init/**,src/cli.ts,src/context.ts -->
+<!-- review-deps: paths=src/init/**,src/cli.ts,src/context.ts,src/context-callees.ts -->
 
 Add Skeleton to a repo in six steps. Flag details: [install](install.md). Every config key: [config](config.md).
 
@@ -17,7 +17,7 @@ npm install -D @csark0812/skeleton
 npx skeleton init --skills
 ```
 
-Init writes `skeleton.toml`, writes `.pre-commit-config.yaml`, adds `.skeleton/catalog.md` to `.gitignore`, adds `validate:changed` / `validate:ci` scripts to `package.json`, and appends an idempotent `skeleton context` guide to `AGENTS.md`. Context returns the owning document, its declared source, and the nearest focused test when one matches; when it can derive the repository-native runner, it also returns `test-command`. Whole-file excerpts are marked `whole-file`, and `reference` lines list every tracked file and line that names a code identifier from the request. A `no-context` result includes a recovery action: inspect nearby code, tests, and docs; repair an existing owner or create canonical docs for durable behavior; then rerun the same request until it finds the owner. Read-only tasks report the gap without editing. The guide also tells agents to complete structured context actions, preserve existing work, and run the returned test command once without rereading returned files. It does not route ordinary source tasks through audits or validation unless the user requested them or the focused test fails. Before a pull request it tells agents to run `skeleton review prepare --base <base branch>` and stop on any human-review path. With `--skills`, init also copies the Skeleton skill bundled with the installed package so agent guidance matches that package version.
+Init writes `skeleton.toml`, writes `.pre-commit-config.yaml`, adds `.skeleton/catalog.md` to `.gitignore`, adds `validate:changed` / `validate:ci` scripts to `package.json`, and appends an idempotent `skeleton context` guide to `AGENTS.md`. Context returns the owning document, its declared source, and the nearest focused test when one matches; when it can derive the repository-native runner, it also returns `test-command`. Whole-file excerpts are marked `whole-file`. When a source is returned only in part, `callee` lines return the functions that the code around the excerpt calls, from the same file or a relative import, ranked by the request's terms (up to four bodies in 2,400 extra characters, then up to four line ranges without a body), and `reference` lines list every tracked file and line that names a code identifier from the request. A `no-context` result includes a recovery action: inspect nearby code, tests, and docs; repair an existing owner or create canonical docs for durable behavior; then rerun the same request until it finds the owner. Read-only tasks report the gap without editing. The guide also tells agents to complete structured context actions, preserve existing work, and run the returned test command once without rereading returned files. It does not route ordinary source tasks through audits or validation unless the user requested them or the focused test fails. Before a pull request it tells agents to run `skeleton review prepare --base <base branch>` and stop on any human-review path. With `--skills`, init also copies the Skeleton skill bundled with the installed package so agent guidance matches that package version.
 
 ## 2. Set the scan perimeter
 
