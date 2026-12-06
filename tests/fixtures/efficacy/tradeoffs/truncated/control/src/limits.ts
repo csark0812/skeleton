@@ -1,162 +1,162 @@
 export function orderLimit(kind: string): number { return LIMITS[kind] ?? 20; }
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
-// unrelated historical note
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
+// order limit history: no change to the rule
 const LIMITS: Record<string, number> = { standard: 20, regulated: 5 };

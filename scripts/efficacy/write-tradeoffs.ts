@@ -33,7 +33,7 @@ for (const variant of ["adoption", "truncated", "missing", "trivial"]) {
 			}),
 		);
 		write(root, "src/checkout.ts", 'export { orderLimit } from "./limits.ts";\n');
-		const padding = variant === "truncated" ? "// unrelated historical note\n".repeat(160) : "";
+		const padding = variant === "truncated" ? "// order limit history: no change to the rule\n".repeat(160) : "";
 		write(root, "src/limits.ts", policy + padding + limits);
 		write(root, "tests/limits.test.ts", tests);
 		const marker =
