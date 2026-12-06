@@ -430,5 +430,32 @@
 		"real": "fc36687d-0cf9-401b-b0a3-8db8304286a2",
 		"heldout": "393b82cb-72ec-4d1f-9e85-9423563ec7fa",
 		"heldout2": "ec040deb-03c3-41f1-9fe7-658589c9a13b"
+	},
+	{
+		"confirmatory": true,
+		"study": "final2-day2",
+		"day": "2026-12-06",
+		"catalogBefore": "63ca349feffa",
+		"catalogAfter": "63ca349feffa",
+		"payments": "a5c84b47-918d-494b-b0ee-f40d01e5d27b",
+		"notifications": "2d20f056-7760-48d6-b683-0b4e2e0753c1",
+		"real": "dcbb0712-0b21-40a1-890d-fc3aee707d35",
+		"heldout": "1ea4b9f8-75d5-4d54-a516-121d91e3e997",
+		"heldout2": "23a30dd8-8cc9-437e-80d6-f6e05f8cdbc6",
+		"heldout3": "bbde021e-0d8e-460b-8bfe-b83ee959827b",
+		"null": "51807750-8c06-4baa-b29f-78f9c907a6e1"
+	},
+	{
+		"confirmatory": true,
+		"study": "final2-day2",
+		"day": "2026-12-06",
+		"catalogBefore": "63ca349feffa",
+		"catalogAfter": "63ca349feffa",
+		"payments": "df6016ef-9807-4283-82c6-afefb2cef423",
+		"notifications": "c8cacb19-359a-47b8-9849-cbc6e0dfd274",
+		"real": "faa2d6e8-52e6-4db8-a641-db801b8cec8c",
+		"heldout": "14d5459e-b631-4613-971d-18c1d4d1ae20",
+		"heldout2": "8fd8b7ce-316c-43ae-98f2-2ad80c146fed",
+		"heldout3": "7d1ee413-0130-422e-b258-5c96dea6871c"
 	}
 ]

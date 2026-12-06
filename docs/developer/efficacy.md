@@ -14,7 +14,7 @@ This summary points to the sections below. Read them for the conditions of each 
 | --- | --- | --- |
 | `skeleton context` cuts tokens | 49% to 64% fewer median tokens on four gated `gpt-5.6-luna` tasks, five pairs each, on 2026-09-26 ([Current qualification](#current-qualification)). On agent-test 3.0.0 the same tasks no longer pass: 21.4% and 18.4% fewer where they scored cleanly ([re-measurement](#re-measurement-on-agent-test-300)). 19% to 33% fewer with Claude Code on the two stale-doc-reference tasks | On agent-harness 2.3.4, `gpt-5.6-luna` used 33% to 39% more on the stale-doc tasks because it reread returned files. On 3.0.0 it still rereads them in about half the runs, and the rename test misses its gate by 12.9% in ten pairs ([pilot `context-complete`](#context-iteration-1-a-complete-line-at-the-end-of-the-packet-pilot-context-complete)). All repositories are small, synthetic, or reduced history |
 | The review bundle finds more defects | Under the current contract, 98.0% of 460 seeded-defect checks against 51.7% for a bare diff, a recall win on all six fixtures, and no misses on the one fixture never used for tuning ([`final2`](#the-announced-change-first-pilot-announced-first-then-study-final2)) | The contract was tuned over about ten pilots on five of the six fixtures, on `gpt-5.6-luna`. On Claude Code (`final2-claude`), Skeleton missed nothing, but the bare diff also found everything on `heldout2` and `heldout3`, and the bundle cost 1.4 to 2.5 times the tokens on the real-fix fixtures |
-| The code-regression miss is fixed | Before the `decision` severity, bundle reviewers named the `real` regression in 11 of 49 runs against 41 of 50. Under `final2`, 19 or more of 20 on `real` and 17 of 20 on `heldout2` | Same as the row above |
+| The code-regression miss is fixed | Before the `decision` severity, bundle reviewers named the `real` regression in 11 of 49 runs against 41 of 50. Under `final2`, 19 or more of 20 on `real` and 17 of 20 on `heldout2`; on day two ([`final2-day2`](#replication-on-another-host-and-another-day-studies-final2-claude-and-final2-day2)), 20 of 20 on `real` and 16 of 20 on `heldout2` | Same as the row above |
 | Skeleton helps in real work | Not measured yet. `skeleton_session` events started on 2026-12-04 ([telemetry.md](../telemetry.md#claude-code-plugin-session-summaries)) | Observational, not randomized: sessions in Skeleton repositories differ from others in more than Skeleton |
 
 ## Current qualification
@@ -520,6 +520,20 @@ Each study is scored on its own with `review-report.ts --study <name>`, against 
 | null round | 0.0 (0.0 to 0.0) | 1.00 (0.87 to 1.17) | one session of ten pairs |
 
 Skeleton found every seeded defect in 20 of 20 runs on every fixture, so the no-miss bar passed, and the null round passed. The recall bar fails where the bare diff is already at the ceiling, so no reviewer could beat it. What this shows for Claude Code: the recall gain holds where the bare diff misses things (commit-message contradictions, the `real` regression), but on the real-fix fixtures the bundle costs 1.4 to 2.5 times the tokens for the same findings. On this model, the open problem is cost, not recall.
+
+**`final2-day2` result, 2026-12-06: two of three bars passed; the no-miss bar failed on two defects.** `gpt-5.6-luna` reviewers and judge at `b3386e3` (agent-harness 3.0.0), two sessions, twenty pairs per fixture, catalog `63ca349feffa` unchanged. No round was rerun, dropped, or reordered.
+
+| Fixture | Skeleton minus bare diff | Token ratio | Skeleton misses of 20 |
+| --- | ---: | ---: | --- |
+| `payments` | +31.7 (26.7 to 36.7) | 0.35 (0.30 to 0.41) | none |
+| `notifications` | +23.3 (16.7 to 30.0) | 0.65 (0.55 to 0.78) | deletion guide 1, deletion rule 1 |
+| `real` | +45.0 (38.3 to 51.7) | 1.01 (0.83 to 1.23) | none |
+| `heldout` | +61.7 (56.7 to 66.7) | 1.06 (0.90 to 1.24) | stale document 2 |
+| `heldout2` | +80.0 (70.0 to 90.0) | 1.07 (0.95 to 1.22) | regression 4 |
+| `heldout3` | +50.0 (50.0 to 50.0) | 0.70 (0.57 to 0.84) | none |
+| null round | 0.0 | 0.94 (0.81 to 1.09) | both sides found all six controls in 10 of 10 |
+
+Pooled over the 460 seeded-defect checks, Skeleton found 452 (98.3%) and the bare diff 254 (55.2%), against 98.0% and 51.7% in `final2`. The recall bar and the null bar pass. The no-miss bar fails: the `heldout2` regression was found in 16 of 20 Skeleton runs and the `heldout` stale document in 18 of 20, where the bar is 19. The `heldout2` regression was also the weakest check in `final2`. So the day-two replication confirms the size of the recall gain on `gpt-5.6-luna`, not that Skeleton never misses; the code-line regression on `heldout2` is the defect that still slips.
 
 ### Improvement loop (from 2026-12-05)
 
