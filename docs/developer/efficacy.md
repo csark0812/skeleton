@@ -646,7 +646,7 @@ On Claude Code (`9d20572a-1238-4752-8d13-e2fc4aeda22e`, ten pairs, 2026-12-05 8:
 
 ### Context iteration 4: whole-line excerpts with line ranges (pilot `line-ranges`)
 
-**Question.** On agent-harness 6.0.3, Fix deleted-file validation ran cleanly for the first time and missed its bar: −31.5% against 35% (`978b8e30`). Its sources are too large to return whole. Their partial excerpts were character windows that started and ended mid-line, with no position in the file. Every Skeleton run that missed the bar printed wide ranges of `src/validate/changed.ts` and its hook test with `sed -n '1,260p'`, because it needed lines to edit and the packet could not tell it where they were. The owner chose one more context iteration on 2026-12-06. Now each part of a partial excerpt is whole lines and starts with `… lines <first>-<last>`, so an agent can edit from it or read exactly that range. Whole-file excerpts and the budget do not change. Because this task shaped the change, it becomes a development task, as Find billing rules did in iteration 3. The truncated-context fixture relied on the old windows to leave its limit table out of the packet; its padding lines now name the order limit, so the table stays out under line windows too. That fixture is not a context target.
+**Question.** On agent-harness 6.0.3, Fix deleted-file validation ran cleanly for the first time and missed its bar: −31.5% against 35% (`978b8e30`). Its sources are too large to return whole. Their partial excerpts were character windows that started and ended mid-line, with no position in the file. Every Skeleton run that missed the bar printed wide ranges of `src/validate/changed.ts` and its hook test with `sed -n '1,260p'`, because it needed lines to edit and the packet could not tell it where they were. The owner chose one more context iteration on 2026-12-06. Now each part of a partial excerpt is whole lines and starts with `… lines <first>-<last>`, so an agent can edit from it or read exactly that range. Whole-file excerpts and the budget do not change. Because this task shaped the change, it becomes a development task, as Find billing rules did in iteration 3. The truncated-context fixture relied on the old windows to leave its limit table out of the packet, so for the pilot its padding lines named the order limit to keep the table out under line windows too.
 
 **Frozen before any run, 2026-12-06,** on `gpt-5.6-luna` with agent-harness 6.0.3, against the five-pair control above.
 
@@ -654,6 +654,16 @@ On Claude Code (`9d20572a-1238-4752-8d13-e2fc4aeda22e`, ten pairs, 2026-12-05 8:
 2. **Confirmation,** only if the pilot passes: the held-out staged billing and PostPrint-shaped tasks on `gpt-5.6-luna` (five pairs each, 35% reduction each), Find billing rules as a regression check (ten pairs, 35% reduction), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate), between 8 AM and 10 PM Pacific.
 
 If any step fails, the change is reverted and the result is recorded here. This is the fourth context iteration; the stop rule counts it.
+
+**Result, 2026-12-06: failed, change reverted.** `gpt-5.6-luna`, agent-harness 6.0.3, ten pairs per test, at `f4d7d6a`.
+
+| Test | Baseline median | Skeleton median | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Fix deleted-file validation (`e2a15d66`) | 715,299 | 485,551 | −32.1% | fails: below 35%, and one baseline answer did not show the focused tests |
+| Rename a linked function (`4c9fc5ef`) | 105,527 | 86,366 | −18.2% | passes |
+| Edit beside a narrowed dependency (`4c9fc5ef`) | 91,291 | 76,550 | −16.1% | fails on one baseline answer that edited the document it had to leave alone |
+
+Every Skeleton answer was correct. The deleted-file result is the same as without the change (−31.5% in five pairs). All ten Skeleton runs still printed at least one wide range of `src/validate/changed.ts` or its hook test: 35 wide reads against 15 within the packet's ranges. Agents used the ranges as anchors and read around them (for example, packet lines 736 to 784, read 700 to 810). In 7 of 10 runs they also read code the packet does not return: `resolvePaths` in `changed.ts` and `src/validate/git-diff.ts`. No stale-doc run reread a returned file. So on this task the rereads look like missing context, not ignored context. This is the first context iteration without a gain since `git-once`. The owner asked for this one more iteration, so the context loop stops here and waits for the owner.
 
 ### Review iteration 1: whole functions in the diff (pilot `function-context`)
 

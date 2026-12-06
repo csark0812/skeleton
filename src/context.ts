@@ -22,7 +22,6 @@ import { type DocumentImpact, staleDocuments } from "./audit/core/stale-document
 const DEFAULT_MAX_CHARS = 12_000;
 const EXCERPT_MAX_CHARS = 3_600;
 const EXCERPT_WINDOW_CHARS = 1_100;
-const EXCERPT_LEAD_LINES = 8;
 const MIN_DOCUMENT_PACKET_CHARS = 1_500;
 const QUERY_STOP_TERMS = new Set([
 	"current",
@@ -243,75 +242,55 @@ function boundedExcerpts(entries: ContextSource[], available: number, terms: str
 }
 
 interface ExcerptWindow {
-	/** First and last line, counted from 0, inclusive. */
-	first: number;
-	last: number;
+	start: number;
+	end: number;
 	relevance: number;
 }
 
-/**
- * Windows of whole lines around each line that names a term. A window starts a few lines before
- * the match and holds as many whole lines as fit, so an agent can edit from it or read exactly
- * that range again.
- */
-function candidateWindows(lines: string[], windowLength: number, terms: string[]): ExcerptWindow[] {
+function candidateWindows(content: string, windowLength: number, terms: string[]): ExcerptWindow[] {
+	let offset = 0;
 	const candidates: ExcerptWindow[] = [];
-	for (let index = 0; index < lines.length; index++) {
-		let first = Math.max(0, index - EXCERPT_LEAD_LINES);
-		// Drop lead lines until the window reaches the line itself.
-		while (first < index && lastLineWithin(lines, first, windowLength) < index) first++;
-		const last = lastLineWithin(lines, first, windowLength);
-		const lower = lines
-			.slice(first, last + 1)
-			.join("\n")
-			.toLowerCase();
+	for (const line of content.split("\n")) {
+		const start = Math.max(0, offset - 300);
+		const end = Math.min(content.length, start + windowLength);
+		const lower = content.slice(start, end).toLowerCase();
 		const relevance = terms.reduce(
 			(total, term) => total + (lower.includes(term) ? term.length : 0),
 			0,
 		);
-		if (relevance > 0) candidates.push({ first, last, relevance });
+		if (relevance > 0) candidates.push({ start, end, relevance });
+		offset += line.length + 1;
 	}
-	return candidates.sort((a, b) => b.relevance - a.relevance || a.first - b.first);
-}
-
-function lastLineWithin(lines: string[], first: number, length: number): number {
-	let used = lines[first]?.length ?? 0;
-	let last = first;
-	while (last + 1 < lines.length && used + 1 + lines[last + 1].length <= length) {
-		last++;
-		used += 1 + lines[last].length;
-	}
-	return last;
+	return candidates.sort((a, b) => b.relevance - a.relevance || a.start - b.start);
 }
 
 function strongestSeparatedWindows(candidates: ExcerptWindow[], limit: number): ExcerptWindow[] {
 	const selected: ExcerptWindow[] = [];
 	for (const candidate of candidates) {
 		if (selected.length >= limit) break;
-		if (selected.every((item) => candidate.last < item.first || candidate.first > item.last)) {
+		if (selected.every((item) => candidate.end <= item.start || candidate.start >= item.end)) {
 			selected.push(candidate);
 		}
 	}
-	return selected.sort((a, b) => a.first - b.first);
+	return selected.sort((a, b) => a.start - b.start);
 }
 
 function excerpt(content: string, remaining: number, terms: string[]): string {
 	if (remaining <= 0) return "";
 	const length = Math.min(remaining, EXCERPT_MAX_CHARS);
 	if (content.length <= length) return content;
-	const lines = content.split("\n");
 	const windowCount = Math.max(1, Math.min(3, Math.floor(length / EXCERPT_WINDOW_CHARS)));
 	const windows = strongestSeparatedWindows(
-		candidateWindows(lines, Math.min(length, EXCERPT_WINDOW_CHARS), terms),
+		candidateWindows(content, Math.min(length, EXCERPT_WINDOW_CHARS), terms),
 		windowCount,
 	);
-	if (windows.length === 0)
-		windows.push({ first: 0, last: lastLineWithin(lines, 0, length), relevance: 0 });
+	if (windows.length === 0) windows.push({ start: 0, end: length - 1, relevance: 0 });
 	return windows
-		.map(
-			({ first, last }) =>
-				`… lines ${first + 1}-${last + 1}\n${lines.slice(first, last + 1).join("\n")}`,
-		)
+		.map(({ start, end }, index) => {
+			const prefix = start > 0 || index > 0 ? "…\n" : "";
+			const suffix = end < content.length ? "…" : "";
+			return `${prefix}${content.slice(start, end)}${suffix}`;
+		})
 		.join("\n")
 		.slice(0, length);
 }
