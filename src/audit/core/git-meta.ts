@@ -43,6 +43,9 @@ export function lastCommitDays(root: string, relPaths: string[]): Map<string, st
 			"log",
 			"--relative",
 			"--no-renames",
+			// A merge that changed a file against every parent, such as a conflict resolution, is
+			// its last commit, as `git log -1 -- <path>` reports it.
+			"--diff-merges=dense-combined",
 			"--format=%x01%ct",
 			"--name-only",
 			"--",
@@ -59,7 +62,20 @@ function newestDays(log: string, wanted: Set<string>): Map<string, string> {
 	let day: string | null = null;
 	for (const line of log.split("\n")) {
 		if (line.startsWith("\x01")) day = utcDay(line.slice(1));
-		else if (day && wanted.has(line) && !days.has(line)) days.set(line, day);
+		else if (day) {
+			const path = wantedPath(line, wanted);
+			if (path && !days.has(path)) days.set(path, day);
+		}
 	}
 	return days;
+}
+
+/**
+ * The wanted path a log line names. A combined merge diff ignores `--relative` and names paths
+ * from the repository top; the pathspec already limits them to the root, so a suffix identifies them.
+ */
+function wantedPath(line: string, wanted: Set<string>): string | undefined {
+	if (wanted.has(line)) return line;
+	for (const path of wanted) if (line.endsWith(`/${path}`)) return path;
+	return undefined;
 }

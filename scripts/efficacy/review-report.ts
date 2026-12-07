@@ -230,6 +230,8 @@ type SessionManifest = {
 	confirmatory: boolean;
 	/** A study runs only the rounds it needs and is scored on its own, with `--study`. */
 	study?: string;
+	/** Reviewer host; an entry without one ran on `openai`. */
+	host?: string;
 	day: string;
 	payments: string;
 	notifications: string;
@@ -274,11 +276,20 @@ function printSessions(path: string): void {
 	}
 }
 
-/** Per fixture a study ran: each session's recall difference, then every pair pooled, by defect. */
+/** A study scored per reviewer host: pooling two models' rounds would mix their recall. */
 function printStudy(study: string, path: string): void {
 	const manifest: SessionManifest = JSON.parse(readFileSync(path, "utf8"));
 	const entries = manifest.filter((entry) => entry.study === study);
 	if (entries.length === 0) throw new Error(`No sessions recorded for study ${study}.`);
+	const hosts = [...new Set(entries.map((entry) => entry.host ?? "openai"))];
+	for (const host of hosts) {
+		if (hosts.length > 1) console.log(`\nHost ${host}:`);
+		printStudyRounds(entries.filter((entry) => (entry.host ?? "openai") === host));
+	}
+}
+
+/** Per fixture: each session's recall difference, then every pair pooled, by defect. */
+function printStudyRounds(entries: SessionManifest): void {
 	for (const name of [...FIXTURE_ROUNDS, "null"] as const) {
 		const executions = entries.flatMap((entry) => (entry[name] ? [entry[name]] : []));
 		if (executions.length === 0) continue;

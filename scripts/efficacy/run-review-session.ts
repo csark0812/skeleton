@@ -127,11 +127,18 @@ function sessionOptions(args: string[]): SessionOptions {
 	if (!HOSTS.includes(host)) throw new Error(`Unknown host ${host}; use ${HOSTS.join(" or ")}`);
 	return {
 		rounds,
-		sessions: Number(value("sessions") ?? "1"),
+		sessions: positiveInteger("sessions", value("sessions") ?? "1"),
 		study: value("study") ?? null,
 		host,
-		pairs: Number(value("pairs") ?? "10"),
+		pairs: positiveInteger("pairs", value("pairs") ?? "10"),
 	};
+}
+
+function positiveInteger(name: string, text: string): number {
+	const number = Number(text);
+	if (!Number.isInteger(number) || number < 1)
+		throw new Error(`Use --${name}=<positive integer>, not ${text}`);
+	return number;
 }
 
 /** One session. A round marked failed still counts: the report's bars judge its data. */

@@ -101,7 +101,13 @@ const resultText = (content) =>
  * Reading a returned file again is the cost seen in the lab (efficacy.md, stale-doc-reference gate).
  */
 function packetState() {
-	return { pending: new Set(), files: new Set(), wholeFiles: new Set(), seen: false };
+	return {
+		pending: new Set(),
+		files: new Set(),
+		wholeFiles: new Set(),
+		counted: new Set(),
+		seen: false,
+	};
 }
 
 function returnedFile(packet, filePath) {
@@ -120,7 +126,9 @@ function countRead(block, totals, packet) {
 /** After an edit, reading the file again is no longer a reread of what the packet returned. */
 function countEdit(block, totals, packet) {
 	totals.editCalls += 1;
-	packet.files.delete(returnedFile(packet, block.input?.file_path ?? block.input?.notebook_path));
+	const file = returnedFile(packet, block.input?.file_path ?? block.input?.notebook_path);
+	packet.files.delete(file);
+	packet.wholeFiles.delete(file);
 }
 
 function countBash(block, totals, packet) {
@@ -148,7 +156,9 @@ function readPacket(block, totals, packet) {
 	if (!packet.pending.delete(block.tool_use_id)) return;
 	packet.seen = true;
 	for (const [, , path, whole] of resultText(block.content).matchAll(PACKET_FILE)) {
-		if (!packet.files.has(path)) totals.contextFiles += 1;
+		// Distinct over the session, even when an edited file comes back in a later packet.
+		if (!packet.counted.has(path)) totals.contextFiles += 1;
+		packet.counted.add(path);
 		packet.files.add(path);
 		if (whole) packet.wholeFiles.add(path);
 	}

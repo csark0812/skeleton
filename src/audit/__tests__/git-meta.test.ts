@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { lastCommitDay, lastCommitDays } from "../core/git-meta.ts";
-import { trackedPathsChangedFromHead } from "../core/repo-files.ts";
+import {
+	pathDiffersFromHead,
+	readRepoText,
+	trackedPathsChangedFromHead,
+} from "../core/repo-files.ts";
 
 let roots: string[] = [];
 
@@ -52,6 +56,25 @@ describe("lastCommitDays", () => {
 	});
 });
 
+describe("lastCommitDays across a merge", () => {
+	it("dates a file by a merge that resolved a conflict in it, as lastCommitDay does", () => {
+		const root = repo();
+		const app = join(root, "app");
+		git(root, ["checkout", "-qb", "side"]);
+		writeFileSync(join(app, "docs/a.md"), "side\n");
+		git(root, ["commit", "-qam", "side"], "2026-03-05T12:00:00Z");
+		git(root, ["checkout", "-q", "-"]);
+		writeFileSync(join(app, "docs/a.md"), "main\n");
+		git(root, ["commit", "-qam", "main"], "2026-03-06T12:00:00Z");
+		spawnSync("git", ["merge", "-q", "side"], { cwd: root });
+		writeFileSync(join(app, "docs/a.md"), "resolved\n");
+		git(root, ["add", "-A"]);
+		git(root, ["commit", "-qm", "merge"], "2026-05-01T12:00:00Z");
+		expect(lastCommitDay(app, "docs/a.md")).toBe("2026-05-01");
+		expect(lastCommitDays(app, ["docs/a.md"]).get("docs/a.md")).toBe("2026-05-01");
+	});
+});
+
 describe("trackedPathsChangedFromHead", () => {
 	it("lists tracked paths that differ from HEAD in the worktree or the index", () => {
 		const root = repo();
@@ -69,5 +92,16 @@ describe("trackedPathsChangedFromHead", () => {
 		roots.push(root);
 		git(root, ["init", "-q"]);
 		expect(trackedPathsChangedFromHead(root, "worktree")).toBeNull();
+	});
+});
+
+describe("HEAD and index reads from a subdirectory root", () => {
+	it("compares a document under the root, not at the repository top", () => {
+		const app = join(repo(), "app");
+		expect(pathDiffersFromHead(app, "docs/a.md")).toBe(false);
+		writeFileSync(join(app, "docs/a.md"), "a2\n");
+		git(app, ["add", "docs/a.md"]);
+		expect(readRepoText(app, "docs/a.md", "index")).toBe("a2\n");
+		expect(pathDiffersFromHead(app, "docs/a.md", "index")).toBe(true);
 	});
 });

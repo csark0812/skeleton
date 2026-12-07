@@ -23,7 +23,7 @@ export function readRepoText(
 	source: FileSource = "worktree",
 ): string | null {
 	const normalized = normalizeRelPath(relPath);
-	if (source === "index") return gitShow(root, `:${normalized}`);
+	if (source === "index") return gitShow(root, `:./${normalized}`);
 	const abs = join(root, normalized);
 	if (!existsSync(abs)) return null;
 	return readFileSync(abs, "utf8");
@@ -36,7 +36,7 @@ export function pathDiffersFromHead(
 	source: FileSource = "worktree",
 ): boolean {
 	const normalized = normalizeRelPath(relPath);
-	const head = gitShow(root, `HEAD:${normalized}`);
+	const head = gitShow(root, `HEAD:./${normalized}`);
 	const current = readRepoText(root, normalized, source);
 	if (current === null) return head !== null;
 	return current !== (head ?? "");
