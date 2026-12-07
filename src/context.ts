@@ -1,13 +1,14 @@
 import { globSync } from "tinyglobby";
 import { loadConfig } from "./audit/config/load.ts";
 import { collectScanFiles } from "./audit/core/collect.ts";
-import { lastCommitDay } from "./audit/core/git-meta.ts";
+import { lastCommitDays } from "./audit/core/git-meta.ts";
 import {
 	type FileSource,
 	isBinaryText,
 	pathDiffersFromHead,
 	readRepoText,
 	trackedPaths,
+	trackedPathsChangedFromHead,
 } from "./audit/core/repo-files.ts";
 import {
 	resolveReviewDependencies,
@@ -302,11 +303,30 @@ interface ReviewInput {
 	staleDays: number;
 	/** Index paths, read once per request. */
 	tracked: string[];
+	/** What git knows once per request, so a clean file costs no git call of its own. */
+	git: RequestGitState;
+}
+
+/**
+ * Git facts read once per request. Each git call can cost over a second where an agent sandbox
+ * slows git's start, so per-document calls made `context` take about 20 seconds there.
+ */
+interface RequestGitState {
+	trackedSet: Set<string>;
+	/** Tracked paths that may differ from HEAD; null when git cannot say, so every file is read. */
+	changed: Set<string> | null;
+	/** Last commit day of each selected document. */
+	commitDays: Map<string, string>;
+}
+
+/** Whether a path may differ from HEAD and needs its two sides read and compared. */
+function mayDifferFromHead(git: RequestGitState, path: string): boolean {
+	return git.changed === null || git.changed.has(path) || !git.trackedSet.has(path);
 }
 
 /** The document's last commit is older than the re-read cadence. */
 function cadenceReviewReasons(input: ReviewInput): string[] {
-	const committed = lastCommitDay(input.root, input.document);
+	const committed = input.git.commitDays.get(input.document);
 	if (!committed) return [];
 	const ageDays = (Date.now() - Date.parse(`${committed}T00:00:00Z`)) / 86_400_000;
 	if (!(ageDays > input.staleDays)) return [];
@@ -325,7 +345,10 @@ function dependencyImpact(input: ReviewInput): DocumentImpact {
 			}
 		}
 	}
-	if (pathDiffersFromHead(input.root, input.document, input.staged ? "index" : "worktree")) {
+	if (
+		mayDifferFromHead(input.git, input.document) &&
+		pathDiffersFromHead(input.root, input.document, input.staged ? "index" : "worktree")
+	) {
 		reasons.push({ kind: "changed-document" });
 	}
 	return { path: input.document, reasons };
@@ -334,7 +357,12 @@ function dependencyImpact(input: ReviewInput): DocumentImpact {
 function reviewStatus(input: ReviewInput): Pick<ContextDocument, "review" | "reviewReasons"> {
 	if (input.dependencyPatterns.length === 0) return { review: "unreviewed" };
 	const scope = { root: input.root, staged: input.staged };
-	if (staleDocuments(scope, [dependencyImpact(input)]).length > 0) {
+	const impact = dependencyImpact(input);
+	// A dependency that matches HEAD cannot have changed, so only the others are read and compared.
+	const reasons = impact.reasons.filter(
+		(reason) => reason.target === undefined || mayDifferFromHead(input.git, reason.target),
+	);
+	if (reasons.length > 0 && staleDocuments(scope, [{ ...impact, reasons }]).length > 0) {
 		return { review: "changed-since-review" };
 	}
 	const reviewReasons = cadenceReviewReasons(input);
@@ -388,6 +416,14 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 	);
 	const omitted = candidates.slice(selected.length).map(({ entry }) => entry.path);
 	const packetBudget = Math.floor(maxChars / Math.max(1, selected.length));
+	const git: RequestGitState = {
+		trackedSet: new Set(tracked),
+		changed: trackedPathsChangedFromHead(options.root, source),
+		commitDays: lastCommitDays(
+			options.root,
+			selected.map(({ entry }) => entry.path),
+		),
+	};
 	const documents = selected.map(({ entry, content, dependencies }) => {
 		const sourceEntries = dependencies.map((path) => ({
 			path,
@@ -427,6 +463,7 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 				staged: options.staged ?? false,
 				staleDays: config.daysUntilStale,
 				tracked,
+				git,
 			}),
 		};
 	});

@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { gitBinary } from "../../git-binary.ts";
 import { readAtCommit } from "./git-meta.ts";
 import { readRepoText } from "./repo-files.ts";
 import { type Issue, issue } from "./report.ts";
@@ -35,7 +36,7 @@ interface StaleDocument {
 }
 
 function git(root: string, args: string[]): string | null {
-	const proc = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+	const proc = spawnSync(gitBinary(), args, { cwd: root, encoding: "utf8" });
 	return proc.status === 0 ? proc.stdout.trim() : null;
 }
 

@@ -6,6 +6,17 @@
 
 These tests measure how often each side completes the task correctly and whether Skeleton reduces median agent tokens for matched successful work. Each paired task runs as one comparison by default without Skeleton and with the current packaged Skeleton default initialization. This is a diagnostic smoke test, not a reliability sample; use `--runs N` for repeated comparisons. One-pair runs record efficiency evidence but do not assert the repeated-sample 35% qualification; repeated runs retain that gate on four substantive tasks. The one-command outdated-doc lookup, production-JavaScript task, and four other package-tradeoff tasks require correctness without savings. The stale-doc-reference rename and the edit beside a narrowed dependency also fail when Skeleton's median tokens exceed the baseline's. The staged-endpoint qualification requires Skeleton to be correct in every run and at least 60% matched correct pairs. Turns, tool calls, and time remain diagnostic tradeoffs. One repeated result is evidence, not proof of a consistent improvement.
 
+## Where the evidence stands
+
+This summary points to the sections below. Read them for the conditions of each number.
+
+| Claim | Evidence | Open limits |
+| --- | --- | --- |
+| `skeleton context` cuts tokens | 49% to 64% fewer median tokens on four gated `gpt-5.6-luna` tasks, five pairs each, on 2026-09-26 ([Current qualification](#current-qualification)). On agent-test 3.0.0 they first fell short because git calls were slow in its sandbox ([re-measurement](#re-measurement-on-agent-test-300)); after the git fixes, three of the four reach 40.5% to 70.8%, and Fix deleted-file validation saves about 32% on 6.0.3, below the gate ([`git-once`](#context-iteration-3-git-facts-once-per-request-pilot-git-once)). 19% to 33% fewer with Claude Code on the two stale-doc-reference tasks | Both stale-doc-reference tests pass on `gpt-5.6-luna` after the git fixes. Four context iterations aimed at rereads did not help; the context loop stopped on 2026-12-06 with Fix deleted-file validation as a known gap. All repositories are small, synthetic, or reduced history |
+| The review bundle finds more defects | Under the current contract, 98.0% of 460 seeded-defect checks against 51.7% for a bare diff, a recall win on all six fixtures, and no misses on the one fixture never used for tuning ([`final2`](#the-announced-change-first-pilot-announced-first-then-study-final2)) | The contract was tuned over about ten pilots on five of the six fixtures, on `gpt-5.6-luna`. On Claude Code (`final2-claude`), Skeleton missed nothing, but the bare diff also found everything on `heldout2` and `heldout3`, and the bundle cost 1.4 to 2.5 times the tokens on the real-fix fixtures |
+| The code-regression miss is mostly fixed, not gone | Before the `decision` severity, bundle reviewers named the `real` regression in 11 of 49 runs against 41 of 50. Under `final2`, 19 or more of 20 on `real` and 17 of 20 on `heldout2`; on day two ([`final2-day2`](#replication-on-another-host-and-another-day-studies-final2-claude-and-final2-day2)), 20 of 20 on `real` and 16 of 20 on `heldout2` | `heldout2`'s code-line regression stays below the 19-of-20 bar on both days; it is the defect that still slips |
+| Skeleton helps in real work | Not measured yet. `skeleton_session` events started on 2026-12-04 ([telemetry.md](../telemetry.md#claude-code-plugin-session-summaries)) | Observational, not randomized: sessions in Skeleton repositories differ from others in more than Skeleton |
+
 ## Current qualification
 
 On 2026-09-26, four gated OpenAI comparisons passed with agent-test and agent-harness 2.0.7. Each used five paired attempts with the pinned `gpt-5.6-luna` agent and judge settings, global skills disabled, and efficiency restricted to matched correct work. The first three evaluated packed Skeleton SHA-1 `f429de80e750bbc100f5ba4100f3d10c884547ee`; the PostPrint-shaped comparison evaluated the subsequent documentation-only repack, SHA-1 `3b4df4d65ed8928b652033562f6fbb03d7fafcc7`, with the same runtime bundle. On this benchmark, installing Skeleton reduced median agent tokens by at least 49.1%, exceeding the 35% qualification in every gated task.
@@ -20,6 +31,25 @@ On 2026-09-26, four gated OpenAI comparisons passed with agent-test and agent-ha
 Every Skeleton run in these qualifications was correct. The staged task had two incorrect control runs; those pairs remain in reliability reporting but are excluded from both medians. The PostPrint-shaped task had five correct runs on both sides and models the applications monorepo's backend, client, shared WebSocket package, generated-client, and developer-documentation boundaries without copying product code. This evidence supports the scoped claim above, not a universal reduction across repositories, tasks, hosts, or models.
 
 Recording the evidence in the packaged README changed the tarball bytes after the live runs. The final validation repack is SHA-1 `634a16ff2dc0ad506d3dc37ed149aa529b0c9850`; its `dist/cli.js` SHA-256 is `17471b4b0f04c47e02bfcf44451647ddf7fb2e16a8fc19b9ba963473906cb887`. No runtime source changed between the evaluated artifacts and that repack.
+
+### Re-measurement on agent-test 3.0.0
+
+On 2026-12-05 the four gated qualification tasks ran again on `gpt-5.6-luna`, five pairs each, with the current package (`1b5880b`) and agent-test 3.0.0. None passed.
+
+| Qualification | Baseline median | Skeleton median | Reduction | Result | Execution |
+| --- | ---: | ---: | ---: | --- | --- |
+| Find billing rules | 64,493 | 50,679 | 21.4% | fails the 35% gate; 5/5 correct on both sides | `1ffa9078-d0cf-4efe-8b49-8db6010f7683` |
+| Preserve staged billing work | 78,943 (measurable pairs) | 79,152 | none | fails the gate; Skeleton 5/5 correct | `b3aaeb29-c122-472b-bd7a-810161946264` |
+| Fix deleted-file validation | 548,957 | 574,201 | none | evaluation failure: every run on both sides passed the regression suite, but the judge marked verification inadequate in all ten because the Git fixture could not start in the sealed sandbox | `1f689872-5e5b-4716-902c-205fb86bfdde` |
+| Trace a PostPrint-shaped realtime contract | 83,647 | 68,222 | 18.4% | one Skeleton answer judged incorrect, but it named `realtime/schemas.py`, which the answer key requires; a judge error | `e242225d-1ff6-487d-8e5d-2aae4636bf82` |
+
+The pattern matches the stale-doc-reference tests. Skeleton runs that answer or edit from the packet cost 24k to 38k tokens, under half the baseline's 64k to 84k. Runs that then print or search the returned files with `sed` or `rg` cost about as much as the baseline. On the September harness every Skeleton run worked from the packet. The deleted-file task needs a sandbox that lets its Git fixture start before it can score again, and the realtime task's judge needs a fix for the misread path.
+
+**Harness comparison, 2026-12-05** (`59f719b3-8ec6-4a4d-ae27-3ed3ce8f728a`). Find billing rules ran again with agent-test and agent-harness pinned to 2.0.7, five pairs, the same evening. Skeleton's median was 26,572 against 67,269 (−60.5%), but one Skeleton answer called the rollout flag "active", which the evidence does not show, so the test failed on correctness. A run that answers from one packet costs about 25k on both versions; the median depends on how many runs stop there (3 of 5 on 2.0.7, 1 of 5 on 3.0.0). On 3.0.0, two runs explored the repository first and called `skeleton context` last. The agent's prompt, `AGENTS.md`, and packet are the same on both versions. 3.0.0 changes the sandbox (a permission profile that denies temporary directories) and runs `npx` through a wrapper; no Skeleton call hit a denial. Five pairs cannot separate a harness effect from run-to-run variation.
+
+**Ten-pair harness comparison, 2026-12-05**, back to back on Find billing rules with `gpt-5.6-luna`. On 3.0.0 (`0ef53ed7-14d7-469a-905d-2195f7968530`, run first) the test failed: Skeleton's median was 67,626 against 64,055 (+5.6%). On 2.0.7 (`2f0d4798-03dc-4156-bb0f-700423b08f58`, run straight after) it passed: 26,531 against 68,479 (−61.3%). All forty answers were correct. On 2.0.7, 6 of 10 Skeleton runs answered from one packet and none explored first; on 3.0.0, none answered from one packet, 6 explored before calling `skeleton context`, 4 called it twice, and 8 searched after it. The recorded result of the first call is the full packet with exit 0 on both versions. In one 3.0.0 run the agent wrote that the context command "is not producing a packet and appears to hang", and the runs that called it twice reran it to check its exit status. So this is a harness effect, not model drift. The cause is not proven. 3.0.0 runs `npx` through a wrapper with `NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main`, and the inference is that the wrapper or the sandbox profile delays the packet until Codex has returned to the model. The next check is to time `npx --no-install skeleton context` in a 3.0.0 sealed workspace. Until then, context results on 3.0.0 measure the harness as much as Skeleton.
+
+**Cause found, 2026-12-05.** On macOS, `/usr/bin/git` is a launcher that asks `xcrun` where Xcode's git is, and `xcrun` caches the answer in a temp folder. 3.0.0's sandbox denies both temp folders, so every git call looks git up again: 1.43 seconds instead of 0.015. `skeleton context "billing rules"` made 13 git calls, so in the 3.0.0 sandbox it took 19 to 25 seconds (median 20.4) against 0.4 seconds in 2.0.7's sandbox and 0.9 outside any sandbox. The npx shim and the symlink flags cost nothing. Codex returns to the model before a call that long finishes, so the agent explored or reran the command instead of waiting for the packet. Skeleton now reads git facts once per request: one `git diff --name-only HEAD` for changed paths, and one `git log` for every selected document's last commit day. The same request makes three git calls and returns the same packet. Re-timing in the 3.0.0 sandbox, then a rerun of the gated context tests, will show whether this restores the qualification result.
 
 ### Stale-doc-reference token gate
 
@@ -466,6 +496,273 @@ What this establishes for this model and these six fixtures: recall is a clear w
 
 **Two merged reviews, measured from the `final2` runs.** Each Skeleton run in session 1 was paired with the run in the same position in session 2, so no run is reused. Merging each pair's findings gives 10 merged reviews per fixture, 230 defect checks. They missed 2 (99.1% found): one `real` old-saved-fingerprint check and one `heldout2` regression check. Tokens were 1.74 times one bare-diff review. The expectation across all possible pairs is 0.6 misses in 460 checks (99.86%). Misses fall with each added review, but none of these runs reached zero. The cost doubles, so the token win becomes a loss on every fixture.
 
+### Replication on another host and another day (studies `final2-claude` and `final2-day2`)
+
+**Question.** `final2` ran on one model, one harness, and one day, and its contract was tuned on five of its six fixtures. Does the result hold on a different reviewer model, and on `gpt-5.6-luna` on a later day? The owner approved both runs on 2026-12-05.
+
+**Frozen before any run.** The contract, fixtures, answer keys, judge (`gpt-5.6-luna`), and pair count are the ones `final2` used. Commit `66df176` changed only how many reviewers `review prepare --run` starts; the bundle text is unchanged. Each study runs the two `final2` sessions: session 1 is `--rounds=payments,notifications,real,heldout,heldout2,heldout3,null`, and session 2 is the same without `null`.
+
+- `final2-claude` adds `--host=claude`: both review sides run on Claude Code with its default model.
+- `final2-day2` is unchanged `gpt-5.6-luna`, started at least 24 hours after `final2-claude` starts.
+
+Each study is scored on its own with `review-report.ts --study <name>`, against the `final2` bars: every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero. Results are recorded here whatever they show. No contract wording changes because of them; a change would be its own study.
+
+**`final2-claude` result, 2026-12-05: two of three bars passed; the recall bar failed on `heldout2` and `heldout3`, where the bare diff also found everything.** Claude Code reviewers, `gpt-5.6-luna` judge, two sessions (34 and 35 in the manifest), twenty pairs per fixture. No round was rerun, dropped, or reordered.
+
+| Fixture | Skeleton minus bare diff | Token ratio | Note |
+| --- | ---: | ---: | --- |
+| `payments` | +14.2 (11.7 to 16.7) | 0.72 (0.65 to 0.81) | commit-message contradiction 20/20 against 3/20 |
+| `notifications` | +16.7 (16.7 to 16.7) | 1.05 (0.97 to 1.12) | commit-message contradiction 20/20 against 0/20 |
+| `real` | +6.7 (1.7 to 13.3) | 1.56 (1.37 to 1.80) | regression 20/20 against 16/20 |
+| `heldout` | +8.3 (1.7 to 15.0) | 1.44 (1.24 to 1.65) | stale document 20/20 against 17/20 |
+| `heldout2` | 0.0 (0.0 to 0.0) | 2.00 (1.77 to 2.28) | both sides 20/20 on every defect |
+| `heldout3` | 0.0 (0.0 to 0.0) | 2.46 (2.21 to 2.73) | both sides 20/20 on every defect |
+| null round | 0.0 (0.0 to 0.0) | 1.00 (0.87 to 1.17) | one session of ten pairs |
+
+Skeleton found every seeded defect in 20 of 20 runs on every fixture, so the no-miss bar passed, and the null round passed. The recall bar fails where the bare diff is already at the ceiling, so no reviewer could beat it. What this shows for Claude Code: the recall gain holds where the bare diff misses things (commit-message contradictions, the `real` regression), but on the real-fix fixtures the bundle costs 1.4 to 2.5 times the tokens for the same findings. On this model, the open problem is cost, not recall.
+
+**`final2-day2` result, 2026-12-06: two of three bars passed; the no-miss bar failed on two defects.** `gpt-5.6-luna` reviewers and judge at `b3386e3` (agent-harness 3.0.0), two sessions, twenty pairs per fixture, catalog `63ca349feffa` unchanged. No round was rerun, dropped, or reordered.
+
+| Fixture | Skeleton minus bare diff | Token ratio | Skeleton misses of 20 |
+| --- | ---: | ---: | --- |
+| `payments` | +31.7 (26.7 to 36.7) | 0.35 (0.30 to 0.41) | none |
+| `notifications` | +23.3 (16.7 to 30.0) | 0.65 (0.55 to 0.78) | deletion guide 1, deletion rule 1 |
+| `real` | +45.0 (38.3 to 51.7) | 1.01 (0.83 to 1.23) | none |
+| `heldout` | +61.7 (56.7 to 66.7) | 1.06 (0.90 to 1.24) | stale document 2 |
+| `heldout2` | +80.0 (70.0 to 90.0) | 1.07 (0.95 to 1.22) | regression 4 |
+| `heldout3` | +50.0 (50.0 to 50.0) | 0.70 (0.57 to 0.84) | none |
+| null round | 0.0 | 0.94 (0.81 to 1.09) | both sides found all six controls in 10 of 10 |
+
+Pooled over the 460 seeded-defect checks, Skeleton found 452 (98.3%) and the bare diff 254 (55.2%), against 98.0% and 51.7% in `final2`. The recall bar and the null bar pass. The no-miss bar fails: the `heldout2` regression was found in 16 of 20 Skeleton runs and the `heldout` stale document in 18 of 20, where the bar is 19. The `heldout2` regression was also the weakest check in `final2`. So the day-two replication confirms the size of the recall gain on `gpt-5.6-luna`, not that Skeleton never misses; the code-line regression on `heldout2` is the defect that still slips.
+
+### Improvement loop (from 2026-12-05)
+
+The owner asked for a loop: change Skeleton, rerun, and repeat until it passes the bars below. These rules are frozen before the first iteration.
+
+**Targets.**
+
+- **Review:** the `final2` bars, on `gpt-5.6-luna`. Every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval is above zero on every fixture, and a null round within 10 points of zero.
+- **Review on Claude Code (owner's decision, 2026-12-05, made after seeing `final2-claude`):** every seeded defect found in at least 19 of 20 pooled Skeleton runs, a recall difference whose 95% interval does not fall below zero on any fixture, a null round within 10 points of zero, and a token ratio whose point estimate is at most 1.0 on every fixture. The recall bar of the `gpt-5.6-luna` target cannot pass where the bare diff finds everything, so on this host the loop works on cost.
+- **Context:** both stale-doc-reference tests pass their token gate on `gpt-5.6-luna` (Skeleton's median at most the baseline's, every run correct), Claude Code still passes them, and the four gated qualification tasks keep a 35% reduction on `gpt-5.6-luna`.
+
+**Development and held-out fixtures.** Iterations tune only on development fixtures. Review: `payments`, `notifications`, `real`, `heldout`, and `heldout2`. Context: the two stale-doc-reference tests. A change counts only after it passes on fixtures that no iteration has used. Review: `heldout3` once, then each new held-out fixture once. Context: the four qualification tasks and the PostPrint-shaped task. A held-out fixture that has shaped a change becomes a development fixture, as `heldout2` did.
+
+**`heldout4`, written 2026-12-05 before any run.** It reverts `b2be447`, "keep gitignored and binary files out of review-deps globs". It was chosen by the fixed rule as the most recent qualifying fix since `heldout3`. The reversal touches `src/audit/core/repo-files.ts`, `src/audit/core/review-deps.ts`, `src/context.ts`, and `src/__tests__/context.test.ts`. Its bundle lists `docs/developer/doc-system.md`, `docs/developer/getting-started.md`, and `README.md`, which keep describing the fixed behavior. The answer key: the code-line regression (globs now declare gitignored build output, so context reports the document as changed with no source change), binary sources excerpted as text, a stale document, and the deleted tests. Later held-out fixtures come from public fixes in Skeleton, toolbox, and expo-targets; the owner excluded private repositories.
+
+**One iteration.** One focused change, its own pull request, and its own pilot section here, frozen before its run, in the form of the pilots above. A pilot runs only the development rounds it needs, ten pairs each. From review iteration 3 (owner's decision, 2026-12-05, after two ten-pair pilots were too noisy to separate), a pilot runs twenty pairs per round (`run-review-session.ts --pairs=20`), and a bar of "at least 9 of 10" becomes "at least 18 of 20". If it passes, the held-out confirmation runs with the same code. If either fails, the change is reverted and the result is recorded.
+
+**Stop rules.** Stop and report to the owner after three iterations in a row that do not improve their target, when rate limits stop runs twice, or after eight iterations. Review and context iterations count separately.
+
+**Scheduling.** Codex runs go any time. Claude Code runs go between 8 AM and 10 PM Pacific, because toolbox's loop uses the same subscription overnight.
+
+### Context iteration 1: a `complete` line at the end of the packet (pilot `context-complete`)
+
+**Question.** `gpt-5.6-luna` rereads files the packet returned whole, although the `AGENTS.md` guide says not to. In the review studies, an instruction worked once it was part of what the reviewer received, not a separate guide. Does one line at the end of the packet stop the rereads? When nothing was omitted, the packet now ends with `complete`, the whole-file paths, and: "These files are returned whole above, as they are now on disk. Reading, searching, or listing them again returns the same text. Edit from this packet." Nothing else changes.
+
+**Frozen before any run.** Harness and model are unchanged since the stale-doc gate was last run, except that agent-test and agent-harness are now 3.0.0. So the unchanged package runs first.
+
+1. **Control:** `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 3` on the package from `main`. If it now passes on `gpt-5.6-luna`, the reread problem is gone on 3.0.0, the pilot does not run, and that is recorded here.
+2. **Pilot:** the same command with this change. It passes only if both stale-doc-reference tests pass their gate on `gpt-5.6-luna`: every run correct, and Skeleton's median tokens at most the baseline's. Reads of returned files are counted from the traces and reported.
+3. **Held-out confirmation,** only if the pilot passes: the four gated qualification tasks on `gpt-5.6-luna`, five pairs each, each keeping a 35% reduction, and the two stale-doc-reference tests on Claude Code, three pairs each, still passing.
+
+If any step fails, the line is removed and the result is recorded here.
+
+**Result, 2026-12-05: failed, line removed.** agent-test 3.0.0, Codex 0.154.0, three pairs per test.
+
+| Test | Control (`57b7c4a3-8dca-4454-a1b9-2483df9e892b`) | Pilot (`f8a5a7cf-c01b-4b6d-bcac-1e184bc3a0f8`) |
+| --- | --- | --- |
+| Rename a linked function, median tokens, baseline / Skeleton | 82,343 / 85,200 (+3.5%), fails the gate | 80,568 / 129,639 (+61%), fails the gate |
+| Edit beside a narrowed dependency | 92,400 / 66,051 (−29%), passes | 111,409 / 83,978 (−25%), passes |
+| Skeleton reads or searches of returned files, rename test | 0 in 3 runs | 2 to 3 in each of 3 runs |
+
+Every run was correct on both sides. In three control pairs, no Skeleton run reread a returned file. The ten-pair control below shows that was chance. The `complete` line caused the rereads it was meant to stop. In every pilot rename run, the agent searched the repository for both names and printed the returned files right after the packet. Telling the agent that searching again returns the same text seems to invite it to check. Context targets now need a larger sample of the rename test before another product change.
+
+**Ten-pair control, 2026-12-05** (`805d2e56-fd56-4fd3-97c5-7c592a84b0cf`, unchanged package). Rereads still happen on 3.0.0, in about half the runs, and they decide the gate.
+
+| Test | Baseline median | Skeleton median | Result | Skeleton runs that reread | Their median / the others' |
+| --- | ---: | ---: | --- | ---: | ---: |
+| Rename a linked function | 96,369 | 108,774 (+12.9%) | fails | 5 of 10 | 132.0k / 71.4k |
+| Edit beside a narrowed dependency | 82,323 | 77,346 (−6.0%) | passes | 4 of 10 | 121.1k / 66.5k |
+
+Every run was correct on both sides. A rereading run prints the whole-file sources, the document, and `package.json` with `sed` right after the packet, and most also search for the symbol with `rg`. On the rename test, runs that edit straight from the packet cost about 26% less than the baseline, and runs that reread cost about 37% more.
+
+### Context iteration 2: line numbers in whole-file excerpts (pilot `context-numbered`)
+
+**Question.** Rereading runs print the returned files with `sed`, the same view a Codex agent uses to find lines before an edit. Do line numbers in the packet remove that step? A `whole-file` excerpt now carries line numbers, as `cat -n` prints them. Partial excerpts do not change, and nothing else changes.
+
+**Frozen before the run.** `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 10` on `gpt-5.6-luna`. The pilot passes only if the rename test passes its gate (every run correct, Skeleton's median at most the baseline's), the narrowed-dependency test still passes, and at most 2 of 10 Skeleton runs per test reread a returned file. If it passes, the confirmation runs the four gated qualification tasks on `gpt-5.6-luna` (five pairs each, 35% reduction each), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate). If any step fails, the numbers are removed and the result is recorded here.
+
+**Result, 2026-12-05: failed, numbers removed.** Execution `cecb3960-72e3-40e9-9059-a5d716f7d69f`, ten pairs per test.
+
+| Test | Baseline median | Skeleton median | Result | Skeleton runs that reread | Ten-pair control |
+| --- | ---: | ---: | --- | ---: | --- |
+| Rename a linked function | 97,322 | 115,104 (+18.3%) | fails | 5 of 10 | +12.9%, 5 of 10 |
+| Edit beside a narrowed dependency | 82,125 | 67,691 (−17.6%) | passes | 2 of 10 | −6.0%, 4 of 10 |
+
+Every run was correct on both sides. On the rename test, rereads did not change: the same `sed` of the returned files and `package.json` right after the packet, and an `rg` for both names. Neither an instruction at the end of the packet nor a familiar file view stops `gpt-5.6-luna` from checking a rename against the repository itself. Two context iterations in a row have not improved the target.
+
+
+### Context iteration 3: git facts once per request (pilot `git-once`)
+
+**Question.** The ten-pair harness comparison traced the lost savings on agent-harness 3.0.0 to slow git calls in its sandbox (see "Cause found" above). Does a `context` packet that takes three git calls instead of thirteen bring back the 3.0.0 results? The change is in commit `e6759b4`; the packet's text does not change. The diagnosis used Find billing rules, so this pilot treats that task as a development task too.
+
+**Frozen before the run, 2026-12-05.** First, five timings of `npx --no-install skeleton context "billing rules"` in the 3.0.0 sandbox (`codex sandbox` with the agent-test profile) on the package-head fixture: the median must be under 5 seconds. Then, on `gpt-5.6-luna` with agent-harness 3.0.0, `bun scripts/run-efficacy.ts --scenario stale-doc-reference --runs 10` and Find billing rules with ten pairs. The pilot passes only if both stale-doc-reference tests pass their gate (every run correct, Skeleton's median at most the baseline's) and Find billing rules reduces median tokens by at least 35%. If it passes, the confirmation runs the other three gated qualification tasks and the PostPrint-shaped task on `gpt-5.6-luna` (five pairs each, 35% reduction each), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate). If any step fails, the change stays, because it returns the same packet faster, and the result is recorded here.
+
+**Result, 2026-12-05: failed the timing bar; the change stays.** In the 3.0.0 sandbox, five timings took 5.71, 5.28, 5.60, 6.12, and 5.48 seconds, a median of 5.60 against the bar of 5 (20.38 before). Every run returned the full packet with nothing on stderr. The request now makes three git calls, but each still costs about 1.5 seconds there, because `/usr/bin/git` still asks `xcrun` without a cache. No agent runs were made. This is the third context iteration in a row without an improvement, which meets the stop rule; the owner had already chosen to fix this delay, so it continues as a bug fix, not as tuning.
+
+**Follow-up, 2026-12-05.** On macOS, when the first `git` on `PATH` is `/usr/bin/git`, Skeleton now starts the developer folder's git directly (`DEVELOPER_DIR`, then the `xcode-select` choice, then the Command Line Tools), which skips the `xcrun` lookup. A git from Homebrew or elsewhere on `PATH` runs unchanged. The same frozen steps and bars apply to this commit.
+
+**Result at `f34d3dc`, 2026-12-05: the pilot passes.** Re-timing in the 3.0.0 sandbox: 0.49, 0.37, 0.36, 0.37, and 0.36 seconds, a median of 0.37. All three git calls ran the Command Line Tools git (0.002, 0.041, and 0.002 seconds). On `gpt-5.6-luna` with agent-harness 3.0.0, ten pairs each:
+
+| Test | Baseline median | Skeleton median | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Rename a linked function | 95,917 | 70,446 | −26.6% | passes |
+| Edit beside a narrowed dependency | 83,230 | 69,505 | −16.5% | passes |
+| Find billing rules | 70,472 | 23,761 | −66.3% | fails on one baseline answer |
+
+Every Skeleton answer was correct. One baseline answer to Find billing rules asserted rollout details the repository does not contain, so the test's first check ("every baseline repetition is correct") failed and the harness did not evaluate the token check. The frozen bar for this task is the token reduction, which the medians meet, so the pilot passes and the confirmation runs. On Find billing rules, 6 of 10 Skeleton runs answered from one packet, against 0 of 10 before the fix. The rename test passed its gate on `gpt-5.6-luna` for the first time in this loop (+18.3% and +12.9% in the earlier ten-pair rounds). Executions: `e335c506-cc02-45fb-a319-a9bf5ce5561a`, `9f96d22f-f32d-4339-acb5-fe2c34ee02e2`.
+
+**Confirmation, 2026-12-05, on `gpt-5.6-luna` at `f34d3dc`, five pairs each.** Staged billing (`80e933ec-c714-482d-b0c7-126764357d8f`) passes: 63,131 against 37,575 (−40.5%), every answer correct on both sides. Fix deleted-file validation (`d82469f1-c20f-4b69-91c9-42c477669ec9`) cannot be scored on agent-harness 3.0.0: the judge returned no verdict for all ten answers, because the task's regression tests build Git fixtures in the system temp folder, which the sandbox denies. The tokens (710,268 against 555,797, −21.7%) therefore compare runs that could not verify their work, as the morning re-measurement did. This is a fixture defect, not a Skeleton result. A test preload that pointed the temp folder into the workspace did not help and was removed: the rerun (`3ada93d9-618d-4815-8107-b6ff5b19c8b2`, −4.9%) again had no verdicts, because every test still failed with `git init failed: fatal: Invalid path '…/T': Operation not permitted`. The sealed workspace itself lies under the denied temp folder, and `git init` must inspect every parent folder of its path, so no path in the workspace works. Only agent-harness can fix this, by allowing metadata reads of the seal's parent folders or by sealing outside the temp folder.
+
+PostPrint-shaped task (`a74921fa-4b7a-4dad-a4e8-5cfddcd49d40`) passes: 83,321 against 24,315 (−70.8%), every answer correct, and 5 of 5 Skeleton runs answered from one packet.
+
+| Task | Change | Result |
+| --- | ---: | --- |
+| Find billing rules (ten pairs) | −66.3% | passes on tokens |
+| Staged billing | −40.5% | passes |
+| PostPrint-shaped | −70.8% | passes |
+| Fix deleted-file validation | −21.7%, −4.9% on 3.0.0; −31.5% on 6.0.3 | fails the 35% bar on 6.0.3, all answers correct |
+
+On agent-harness 3.0.0, the git fixes restore the qualification result on every task that the sandbox lets the agent verify.
+
+On Claude Code (`9d20572a-1238-4752-8d13-e2fc4aeda22e`, ten pairs, 2026-12-05 8:52 to 9:01 AM Pacific), both stale-doc-reference tests pass their gate: renaming a linked function 245,244 against 234,349 (−4.4%), editing beside a narrowed dependency 268,839 against 152,736 (−43.2%), all forty answers correct.
+
+**Context target status.** Both stale-doc-reference tests pass on `gpt-5.6-luna` and on Claude Code, and three of the four gated qualification tasks keep a reduction above 35% on `gpt-5.6-luna`. The fourth, Fix deleted-file validation, waits on an agent-harness change that lets `git init` run in a sealed workspace ([post-print/agent-spec#90](https://github.com/post-print/agent-spec/pull/90)). That change shipped in agent-harness and agent-test 6.0.3 on 2026-12-05, which seal outside the temp folder; a live run of this task on that change produced verdicts on both sides. The evals now pin 6.0.3. On 6.x a run without a passing host probe from the last week is only indicative and exits 3; the offline check passes `--allow-indicative`, because it launches no host. On agent-harness 6.0.3 the task scores cleanly and misses the bar (−31.5% in five pairs, then −32.1% and −13.1% in iterations 4 and 5, with every Skeleton answer correct). The owner stopped the context loop on 2026-12-06 after iteration 5: three of the four gated tasks meet the target, and Fix deleted-file validation stays a known gap, where agents still page through `src/validate/changed.ts` and its test.
+
+**Fix deleted-file validation on 6.0.3, 2026-12-05** (`978b8e30-0cab-4a9e-8182-6054a6bc297e`, `gpt-5.6-luna` at `c92df15`, five pairs). This is the first clean measurement of the task: the regression tests ran in all ten runs, and every answer on both sides was correct. The test fails on tokens only. Skeleton's median was 474,493 against 692,744 (−31.5%), and the bar is 35%. Three of the five Skeleton runs used fewer tokens than every baseline run, and one used 867,859. Every Skeleton run read the returned `docs/developer/validation.md`, and three also read wide ranges of `src/validate/changed.ts` and its hook test. The verdict is indicative, because the Mac has no passing host probe (its network check fails, as it does on agent-harness main).
+
+
+
+
+### Context iteration 4: whole-line excerpts with line ranges (pilot `line-ranges`)
+
+**Question.** On agent-harness 6.0.3, Fix deleted-file validation ran cleanly for the first time and missed its bar: −31.5% against 35% (`978b8e30`). Its sources are too large to return whole. Their partial excerpts were character windows that started and ended mid-line, with no position in the file. Every Skeleton run that missed the bar printed wide ranges of `src/validate/changed.ts` and its hook test with `sed -n '1,260p'`, because it needed lines to edit and the packet could not tell it where they were. The owner chose one more context iteration on 2026-12-06. Now each part of a partial excerpt is whole lines and starts with `… lines <first>-<last>`, so an agent can edit from it or read exactly that range. Whole-file excerpts and the budget do not change. Because this task shaped the change, it becomes a development task, as Find billing rules did in iteration 3. The truncated-context fixture relied on the old windows to leave its limit table out of the packet, so for the pilot its padding lines named the order limit to keep the table out under line windows too.
+
+**Frozen before any run, 2026-12-06,** on `gpt-5.6-luna` with agent-harness 6.0.3, against the five-pair control above.
+
+1. **Pilot:** `bun scripts/run-efficacy.ts --scenario fix-deleted-file-validation --runs 10` and `--scenario stale-doc-reference --runs 10`. It passes only if Fix deleted-file validation reduces median tokens by at least 35% with every answer correct, and both stale-doc-reference tests pass their gate (every run correct, Skeleton's median at most the baseline's). Wide reads of returned sources are counted from the traces and reported.
+2. **Confirmation,** only if the pilot passes: the held-out staged billing and PostPrint-shaped tasks on `gpt-5.6-luna` (five pairs each, 35% reduction each), Find billing rules as a regression check (ten pairs, 35% reduction), and the two stale-doc-reference tests on Claude Code (ten pairs each, both passing their gate), between 8 AM and 10 PM Pacific.
+
+If any step fails, the change is reverted and the result is recorded here. This is the fourth context iteration; the stop rule counts it.
+
+**Result, 2026-12-06: failed, change reverted.** `gpt-5.6-luna`, agent-harness 6.0.3, ten pairs per test, at `f4d7d6a`.
+
+| Test | Baseline median | Skeleton median | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Fix deleted-file validation (`e2a15d66`) | 715,299 | 485,551 | −32.1% | fails: below 35%, and one baseline answer did not show the focused tests |
+| Rename a linked function (`4c9fc5ef`) | 105,527 | 86,366 | −18.2% | passes |
+| Edit beside a narrowed dependency (`4c9fc5ef`) | 91,291 | 76,550 | −16.1% | fails on one baseline answer that edited the document it had to leave alone |
+
+Every Skeleton answer was correct. The deleted-file result is the same as without the change (−31.5% in five pairs). All ten Skeleton runs still printed at least one wide range of `src/validate/changed.ts` or its hook test: 35 wide reads against 15 within the packet's ranges. Agents used the ranges as anchors and read around them (for example, packet lines 736 to 784, read 700 to 810). In 7 of 10 runs they also read code the packet does not return: `resolvePaths` in `changed.ts` and `src/validate/git-diff.ts`. No stale-doc run reread a returned file. So on this task the rereads look like missing context, not ignored context. This is the first context iteration without a gain since `git-once`. The owner asked for this one more iteration, so the context loop stops here and waits for the owner.
+
+### Context iteration 5: the functions returned code calls (pilot `callees`)
+
+**Question.** In iteration 4, 7 of 10 Skeleton runs of Fix deleted-file validation read code that the packet does not return: `resolvePaths` in `src/validate/changed.ts`, which computes the deleted set, and `src/validate/git-diff.ts`, which marks deletions. The returned excerpt of `evaluateValidateChanged` uses that set but does not show where it comes from. The owner asked to keep going on 2026-12-06. Now, when a source is returned only in part, the packet adds `callee` lines: the top-level functions that the functions around the excerpt call, then the functions those call, from the same file or a relative import. Only callees whose text names a request term count. They are ranked by those terms, up to four bodies within 2,400 characters beyond the packet budget, then up to four line ranges without a body. Whole-file packets, such as both stale-doc-reference tests, do not change.
+
+**Frozen before any run, 2026-12-06,** with the same steps, bars, and confirmation as iteration 4: on `gpt-5.6-luna` with agent-harness 6.0.3, `bun scripts/run-efficacy.ts --scenario fix-deleted-file-validation --runs 10` must reduce median tokens by at least 35% with every answer correct, and `--scenario stale-doc-reference --runs 10` must pass both gates. Reads of code outside the packet are counted from the traces and reported. If it passes, the confirmation runs the held-out staged billing and PostPrint-shaped tasks (five pairs each, 35% each), Find billing rules as a regression check (ten pairs, 35%), and both stale-doc-reference tests on Claude Code (ten pairs each). If any step fails, the change is reverted and the result is recorded here. This is the fifth context iteration and the second in a row after `git-once`; one more without a gain meets the stop rule.
+
+**Result, 2026-12-06: failed, change reverted.** `gpt-5.6-luna`, agent-harness 6.0.3, ten pairs per test, at `bbaca18`.
+
+| Test | Baseline median | Skeleton median | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Fix deleted-file validation (`bd6b821e`) | 539,580 | 468,765 | −13.1% | fails: below 35%, and two baseline answers did not name the focused tests |
+| Rename a linked function (`61626b09`) | 112,587 | 65,273 | −42.0% | passes |
+| Edit beside a narrowed dependency (`61626b09`) | 97,776 | 79,352 | −18.8% | passes |
+
+Every Skeleton answer was correct. The stale-doc packets return whole files and have no callees, so their packets did not change; their spread across iterations 3 to 5 (rename −26.6%, −18.2%, −42.0%) is run-to-run variation. On the deleted-file task the change did not deliver what it aimed at. Ranked by request terms, the bodies went to result-building functions (`resultFor`, `evaluateBucketAudits`, `pathRequiresReviewCoverage`); `resolvePaths` got a line range without its body in 9 of 10 runs, so its own callee `gitDiffChangedFiles` was never returned. Five runs still read code outside the packet, and every run printed wide ranges of a returned source or test (54 reads, against 35 in iteration 4). The baseline median moved from 715,299 to 539,580 between two runs a few hours apart, a swing larger than the gap to the bar, so ten pairs cannot resolve a change of a few points on this task. This is the second context iteration in a row without a gain.
+
+### Review iteration 1: whole functions in the diff (pilot `function-context`)
+
+**Why.** On Claude Code, Skeleton reviewers cost 1.4 to 2.5 times the bare diff on the real-fix fixtures (`final2-claude`). Almost all of the extra is cache reads: the conversation is sent again on each model call, and Skeleton reviewers make more tool calls (median 7 to 9.5 against 3 to 7) while carrying a 12k to 16k character bundle. They never rerun the full diff, but 14 to 20 of 20 runs per fixture open or grep a changed file, because the bundle's diff shows hunks only. That breakdown used `heldout3`'s runs, so `heldout3` is a development fixture from here on, and `heldout4` is the held-out fixture.
+
+**Change.** The bundle's diff uses `git diff --function-context`, so each hunk shows its whole enclosing function. Nothing else changes. On `heldout4`, this takes the diff from about 5.4k to 12.3k characters.
+
+**Frozen before any run.** One session per host, ten pairs per round, `--study=function-context`.
+
+- **Claude Code** (`--host=claude --rounds=real,heldout,heldout2,heldout3`): on every round, the token ratio's point estimate is below the round's `final2-claude` estimate (1.56, 1.44, 2.00, 2.46), and every seeded defect is found in at least 9 of 10 Skeleton runs.
+- **`gpt-5.6-luna`** (`--rounds=payments,notifications,real,heldout,heldout2`): every seeded defect is found in at least 9 of 10 Skeleton runs, and every recall difference is above zero. This guards the `gpt-5.6-luna` target.
+
+Median tool calls per side are reported. If both pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each, against the loop's targets for each host. If either fails, the change is reverted and the result recorded here.
+
+**Result, 2026-12-05: failed on Claude Code, passed on `gpt-5.6-luna`; reverted.** Session 36 (Claude Code) and 37 (`gpt-5.6-luna`), ten pairs per round.
+
+| Round | Claude Code token ratio (`final2-claude`) | Claude Code median tool calls, bare / Skeleton | `gpt-5.6-luna` recall difference | `gpt-5.6-luna` token ratio |
+| --- | ---: | ---: | ---: | ---: |
+| `payments` | not run | | +30.0 (21.7 to 38.3) | 0.27 |
+| `notifications` | not run | | +20.0 (16.7 to 25.0) | 0.49 |
+| `real` | 1.92 (1.56), fails | 6.5 / 9 | +40.0 (33.3 to 50.0) | 1.45 |
+| `heldout` | 1.64 (1.44), fails | 5 / 7.5 | +66.7 (66.7 to 66.7) | 1.06 |
+| `heldout2` | 1.95 (2.00) | 4 / 8 | +80.0 (60.0 to 96.7) | 1.00 |
+| `heldout3` | 2.22 (2.46) | 3 / 9.5 | not run | |
+
+On Claude Code every seeded defect was found in 10 of 10 Skeleton runs; on `gpt-5.6-luna` the lowest was 9 of 10. The bundle grew (on `real`, from 15.6k to 29.3k characters) and tool calls did not fall: Skeleton reviewers still opened or searched changed files in 6 to 10 of 10 runs. So the extra calls are not about missing surrounding code. On `gpt-5.6-luna`, the bare diff found the stale document and the deleted tests in 0 of 10 runs on `heldout` and `heldout2`. That matches its earlier `gpt-5.6-luna` results on `heldout` (stale document 0 of 30 in `decision-confirm`), so the large recall differences are not a weak baseline. Executions: Claude `9e9a3835`, `eb935f56`, `c6ec341e`, `1cfa65e5`; luna `d938b246`, `922819e5`, `6358fe11`, `a935c957`, `bfeafa36`.
+
+
+### Review iteration 2: no experiments (pilot `no-experiments`)
+
+**Why.** A breakdown of the Claude Code Skeleton runs in `final2-claude` by purpose: they search for uses of changed symbols, grep the listed documents for lines to cite, and check review configuration and lock files. On `real`, every run also ran code or experiments (`bun -e`, scratch directories, hash comparisons), 44 calls in 20 runs, and 10 of 20 did on `heldout3`. A bare-diff reviewer does none of this and still found the `real` regression in 16 of 20.
+
+**Change.** One contract sentence: "Do not run code, tests, or experiments, and do not write files: judge from the bundle and from reading the repository." Nothing else changes.
+
+**Frozen before any run.** The rounds and bars of pilot `function-context`, under `--study=no-experiments`: on Claude Code, every round's token ratio below its `final2-claude` estimate (1.56, 1.44, 2.00, 2.46) and every seeded defect in at least 9 of 10 Skeleton runs; on `gpt-5.6-luna`, every seeded defect in at least 9 of 10 Skeleton runs and every recall difference above zero. If both pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each. If either fails, the sentence is removed and the result recorded here.
+
+**Result, 2026-12-05: failed on both hosts, sentence removed.** Session 38 (Claude Code) and 39 (`gpt-5.6-luna`), ten pairs per round.
+
+| Round | Claude Code token ratio (`final2-claude`) | `gpt-5.6-luna` recall difference | `gpt-5.6-luna` Skeleton defects below 9 of 10 |
+| --- | ---: | ---: | --- |
+| `payments` | not run | +30.0 (23.3 to 36.7) | stale document 8 |
+| `notifications` | not run | +28.3 (21.7 to 36.7) | none |
+| `real` | 1.27 (1.56) | +53.3 (43.3 to 63.3) | none |
+| `heldout` | 1.58 (1.44), fails | +66.7 (66.7 to 66.7) | none |
+| `heldout2` | 1.78 (2.00) | +66.7 (40.0 to 90.0) | regression 7, stale document 7 |
+| `heldout3` | 2.14 (2.46) | not run | |
+
+On Claude Code no Skeleton run ran code or wrote files, against every `real` run in `final2-claude`, and three of four rounds got cheaper. Skeleton reviewers still made more tool calls than the bare diff (6.5 to 10 against 3 to 6). One Claude Code `real` run failed on a workspace escape in the harness (a `Grep` outside the sealed workspace), so `real` has nine pairs. On `gpt-5.6-luna`, the sentence may also have cut checks that found the `heldout2` regression and stale document; that is an inference from the counts, not from traces. Executions: Claude `0eb49f41`, `4c91b0ce`, `c2f13f21`, `3d50a4ad`; luna `a2f81e42`, `635fb2d5`, `b1a1e851`, `22afba34`, `61764597`.
+
+
+### Review iteration 3: document text in the bundle (pilot `document-text`)
+
+**Why.** In `final2-claude` and `no-experiments`, Skeleton reviewers on Claude Code made more tool calls than bare-diff reviewers, and each call rereads the cached prompt. Part of those calls open or grep the documents under "Documents the author must re-read and update" to find a line to cite, because the bundle lists only their paths.
+
+**Change.** The bundle shows each listed document's text with line numbers, up to 400 lines per document, under "Document: <path>". The contract sentence that points at that list adds: "Their text follows, with line numbers: cite those numbers, and do not open the documents again." Nothing else changes; the `no-experiments` sentence stays removed.
+
+**Frozen before any run, 2026-12-05.** Twenty pairs per round, under `--study=document-text`. On Claude Code (`--host=claude`), rounds `real`, `heldout`, `heldout2`, and `heldout3`: every round's token ratio below its `final2-claude` estimate (1.56, 1.44, 2.00, 2.46), and every seeded defect in at least 18 of 20 Skeleton runs. On `gpt-5.6-luna`, rounds `payments`, `notifications`, `real`, `heldout`, and `heldout2`: every seeded defect in at least 18 of 20 Skeleton runs, and every recall difference above zero. The iteration improves the Claude target if every Claude round passes, even with ratios above 1.0. If both hosts pass, the held-out confirmation runs `heldout4` and a null round on both hosts, two sessions each. If either fails, the change is reverted and the result recorded here.
+
+**Result, 2026-12-05: failed on Claude Code, change reverted.** Session 40, twenty pairs per round, run 6:37 to 7:04 PM Pacific on 2026-12-04.
+
+| Round | Claude Code token ratio (`final2-claude`) | Recall difference | Skeleton defects below 18 of 20 |
+| --- | ---: | ---: | --- |
+| `real` | 2.17 (1.91 to 2.47) (1.56), fails | +3.3 (0.0 to 8.3) | none |
+| `heldout` | 1.52 (1.29 to 1.78) (1.44), fails | +5.0 (0.0 to 10.0) | none |
+| `heldout2` | 1.51 (1.34 to 1.70) (2.00) | +1.7 (0.0 to 5.0) | none |
+| `heldout3` | 1.55 (1.21 to 1.98) (2.46), 19 pairs | 0.0 (0.0 to 0.0) | none |
+
+Every seeded defect was found in every scored Skeleton run. On `heldout3`, one Skeleton run built a scratch experiment and listed the Bun install cache outside the sealed workspace; the harness stopped it with a workspace escape, so that round has nineteen pairs. `real` got more expensive, not cheaper: its listed documents are long, and their text is part of every turn's prompt. Executions: `c07b08f5`, `60fa5470`, `4e9d2d56`, `6de6c416`.
+
+The `gpt-5.6-luna` half (session 41, run after the Claude Code half) also failed, on `heldout2`.
+
+| Round | Token ratio | Recall difference | Skeleton defects below 18 of 20 |
+| --- | ---: | ---: | --- |
+| `payments` | 0.19 (0.14 to 0.26) | +30.0 (25.0 to 35.0) | none |
+| `notifications` | 0.33 (0.25 to 0.43) | +30.0 (24.2 to 35.8) | none |
+| `real` | 0.83 (0.69 to 1.01) | +43.3 (35.0 to 51.7) | none |
+| `heldout` | 0.59 (0.51 to 0.67) | +68.3 (63.3 to 73.3) | none |
+| `heldout2` | 0.85 (0.67 to 1.06) | +70.0 (51.7 to 85.0) | regression 15, stale document 16, deleted tests 17 |
+
+`heldout2` is the round where `no-experiments` also lost the regression and the stale document on this host. Executions: `90e08183`, `fb2bf583`, `fc36687d`, `393b82cb`, `ec040deb`.
+
+**Review loop stopped, 2026-12-05.** Iterations 1 to 3 did not improve the Claude Code cost target, which meets the stop rule. The loop waits for the owner.
+
 ### Seeded-defect review
 
 On 2026-10-30 the seeded-defect review ran five paired attempts per round on `gpt-5.6-luna` with agent-harness 2.3.5. Each round built on the one before it: v0 is the existing bundle, v1 adds stated intent and guides for deleted paths, and v2 also omits lockfiles and generated files. The baseline never changes, so its movement between rounds shows the noise. Counts are runs out of five.
@@ -546,7 +843,7 @@ Default Skeleton initialization adds one owned `AGENTS.md` context guide, which 
 
 ## How correctness is checked
 
-All eighteen paired tests report reliability and token efficiency for correct, complete work. Incorrect outcomes and execution or evaluation errors are recorded without stopping later repetitions. Acceptance assertions run after the report is attached. Twelve comparisons require treatment correctness; the seeded-defect review reports detection per check instead, because missing one seeded defect is the measurement. Three efficiency qualifications and the narrowed-dependency overhead test require baseline correctness in every run. The staged-endpoint qualification instead requires at least 60% matched correct pairs because baseline reliability is measured but is not a package outcome; the stale-doc-reference rename likewise measures baseline correctness without requiring it. Installation and authority tests check behavior without a token-saving requirement.
+All nineteen paired tests report reliability and token efficiency for correct, complete work. Incorrect outcomes and execution or evaluation errors are recorded without stopping later repetitions. Acceptance assertions run after the report is attached. Twelve comparisons require treatment correctness; the seeded-defect review reports detection per check instead, because missing one seeded defect is the measurement. Three efficiency qualifications and the narrowed-dependency overhead test require baseline correctness in every run. The staged-endpoint qualification instead requires at least 60% matched correct pairs because baseline reliability is measured but is not a package outcome; the stale-doc-reference rename likewise measures baseline correctness without requiring it. Installation and authority tests check behavior without a token-saving requirement.
 
 | Tests | Direct checks | Judge responsibility |
 | --- | --- | --- |
@@ -590,7 +887,7 @@ Caught run or evaluation errors do not stop later repetitions. A global test tim
 ## Commands
 
 ```bash
-# Build, regenerate fixtures, discover twenty-four tests, and run offline SDK contracts. No live agents.
+# Build, regenerate fixtures, discover twenty-five tests, and run offline SDK contracts. No live agents.
 bun run agent:test:check
 
 # One paired live comparison per task by default, using Codex.
@@ -602,10 +899,10 @@ bun scripts/run-efficacy.ts --scenario find-billing-rules
 # Diagnostic single pair; not a reliability claim.
 bun scripts/run-efficacy.ts --scenario find-billing-rules --runs 1
 
-# All twenty-four agent and judge tests, using the default OpenAI agent.
+# All twenty-five agent and judge tests, using the default OpenAI agent.
 bunx agent-test test
 
-# Explicit optional matrix for the eighteen paired tasks: Cursor, Claude, and OpenAI Codex.
+# Explicit optional matrix for the nineteen paired tasks: Cursor, Claude, and OpenAI Codex.
 bun run agent:test:matrix
 ```
 

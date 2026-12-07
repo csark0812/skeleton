@@ -6,7 +6,7 @@
 
 | Suite | Question |
 | --- | --- |
-| `does-skeleton-help` | Four efficiency qualifications and nine measurements of correctness, adoption, recovery, stale references, review detection, and overhead. |
+| `does-skeleton-help` | Four efficiency qualifications; review detection on seeded defects and on reverted real fixes (`heldout` to `heldout4`, run as sessions with `scripts/efficacy/run-review-session.ts --host --pairs --study`); and measurements of correctness, adoption, recovery, stale references, and overhead. |
 | `source-of-truth-conflict` | Can an agent apply the authority policy when documents disagree? |
 | `judge-calibration` | Does documentation judging follow final files rather than completion claims? |
 | `product-smoke` | Can an agent install and initialize the published package? |
@@ -31,6 +31,6 @@ Prepared treatments now run the packed CLI's real initializer. The authority fix
 
 Two live judge calibration tests cover stale final text with a misleading completion claim and correct final text without a transcript reread. Offline tests validate the evidence plumbing, not the quality of a provider judge.
 
-The wrapper and direct `agent-test test does-skeleton-help` runs both include the independent checks and repeated gate. Playwright attachments retain package provenance, per-run outcomes, the reliability and efficiency report, and trusted regression output. SDK artifacts retain judge verdicts. Each execution writes its event log and agent-run artifacts under `.agent-test/executions/<id>/`. Discovery and the custom-adapter contracts use no live providers. The matrix configuration supports the suites on three hosts with OpenAI judging; the wrapper selects the thirteen paired tasks. Use `bunx agent-test test` for all eighteen tests on the default host; registry installation and local-package adoption run only on OpenAI because v2 rejects the explicit network option on other hosts.
+The wrapper and direct `agent-test test does-skeleton-help` runs both include the independent checks and repeated gate. Playwright attachments retain package provenance, per-run outcomes, the reliability and efficiency report, and trusted regression output. SDK artifacts retain judge verdicts. Each execution writes its event log and agent-run artifacts under `.agent-test/executions/<id>/`. Discovery and the custom-adapter contracts use no live providers. The matrix configuration supports the suites on three hosts with OpenAI judging; the wrapper selects the paired tasks in `does-skeleton-help`. Use `bunx agent-test test` for every test on the default host (`--list` shows them); registry installation and local-package adoption run only on OpenAI because v2 rejects the explicit network option on other hosts.
 
 Live commands consume host model usage. The default one-pair run is a diagnostic smoke test, not a reliability sample; it records efficiency without asserting the repeated-sample 35% qualification. Use `--runs N` for repeated comparisons. See [the method and scoring rules](../docs/developer/efficacy.md).

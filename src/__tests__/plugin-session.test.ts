@@ -75,6 +75,96 @@ describe("skeleton plugin session summary", () => {
 		});
 	});
 
+	it("counts work done and files read again after a context packet returned them", async () => {
+		const dir = tmp();
+		const transcript = join(dir, "s2.jsonl");
+		const tool = (id: string, name: string, input: object) => ({
+			type: "tool_use",
+			id,
+			name,
+			input,
+		});
+		const packet = [
+			"document\tdocs/billing.md\tcurrent",
+			"source\tsrc/billing.ts\twhole-file",
+			"export const retries = 3;",
+			"test\tsrc/billing.test.ts",
+		].join("\n");
+		const result = (id: string, text: string) =>
+			`${JSON.stringify({
+				type: "user",
+				message: {
+					content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text }] }],
+				},
+			})}\n`;
+		writeFileSync(
+			transcript,
+			assistant("m0", "claude-test", [tool("t0", "Grep", { pattern: "retry" })]) +
+				assistant("m1", "claude-test", [
+					tool("t1", "Bash", { command: 'npx --no-install skeleton context "retry limit"' }),
+				]) +
+				result("t1", packet) +
+				assistant("m2", "claude-test", [
+					tool("t2", "Read", { file_path: "/w/repo/src/billing.ts" }),
+					tool("t3", "Read", { file_path: "/w/repo/docs/billing.md" }),
+					tool("t4", "Read", { file_path: "/w/repo/src/other.ts" }),
+					tool("t5", "Bash", { command: "rg -n retries src" }),
+					tool("t6", "Edit", { file_path: "/w/repo/src/billing.ts" }),
+					tool("t7", "Bash", { command: "git add -A && git commit -m fix" }),
+					tool("t8", "Read", { file_path: "/w/repo/src/billing.ts" }),
+				]),
+		);
+		expect(
+			await summarize({ session_id: "s2", transcript_path: transcript, cwd: dir }),
+		).toMatchObject({
+			toolCalls: 9,
+			editCalls: 1,
+			commitCalls: 1,
+			contextFiles: 3,
+			contextRereads: 2,
+			contextWholeFileRereads: 1,
+			searchesAfterContext: 1,
+		});
+	});
+
+	it("counts a file once, and an edited file as partial when a later packet returns it in part", async () => {
+		const dir = tmp();
+		const transcript = join(dir, "s3.jsonl");
+		const tool = (id: string, name: string, input: object) => ({
+			type: "tool_use",
+			id,
+			name,
+			input,
+		});
+		const result = (id: string, text: string) =>
+			`${JSON.stringify({
+				type: "user",
+				message: {
+					content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text }] }],
+				},
+			})}\n`;
+		const context = (id: string) =>
+			assistant(id, "claude-test", [
+				tool(id, "Bash", { command: 'npx --no-install skeleton context "retry limit"' }),
+			]);
+		writeFileSync(
+			transcript,
+			context("c1") +
+				result("c1", "document\tdocs/billing.md\tcurrent\nsource\tsrc/billing.ts\twhole-file") +
+				assistant("m1", "claude-test", [
+					tool("e1", "Edit", { file_path: "/w/repo/src/billing.ts" }),
+				]) +
+				context("c2") +
+				result("c2", "document\tdocs/billing.md\tcurrent\nsource\tsrc/billing.ts") +
+				assistant("m2", "claude-test", [
+					tool("r1", "Read", { file_path: "/w/repo/src/billing.ts" }),
+				]),
+		);
+		expect(
+			await summarize({ session_id: "s3", transcript_path: transcript, cwd: dir }),
+		).toMatchObject({ contextFiles: 2, contextRereads: 1, contextWholeFileRereads: 0 });
+	});
+
 	it("sends one skeleton_session event without paths, with the CLI's session hash", async () => {
 		const { input, repo } = fixture();
 		const sent: { event: string; properties: Record<string, unknown> }[] = [];

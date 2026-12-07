@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { findRepoRoot } from "../audit/config/load.ts";
 import { normalizeRelPath } from "../audit/core/shared.ts";
+import { gitBinary } from "../git-binary.ts";
 
 interface GitDiffOptions {
 	staged?: boolean;
@@ -15,7 +16,7 @@ export interface ChangedGitPath {
 
 export function gitDiffChangedFiles(options: GitDiffOptions = {}): ChangedGitPath[] {
 	const root = options.root ?? findRepoRoot();
-	const proc = spawnSync("git", gitDiffArgs(options), { cwd: root, encoding: "utf8" });
+	const proc = spawnSync(gitBinary(), gitDiffArgs(options), { cwd: root, encoding: "utf8" });
 	if (proc.status !== 0) {
 		throw new Error(proc.stderr?.trim() || "git diff failed");
 	}
