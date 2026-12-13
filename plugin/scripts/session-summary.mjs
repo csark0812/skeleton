@@ -9,11 +9,12 @@
  * as the CLI (docs/telemetry.md). Runs from the plugin cache, so it uses Node built-ins only.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 const DEFAULT_KEY = "phc_BSMicLC6je6vkuZdcNyTEm9ZkSJ8KsdDXLtFW8bfcsDJ"; // gitleaks:allow
 const DEFAULT_HOST = "https://us.i.posthog.com";
@@ -312,4 +313,18 @@ export async function main({
 	}
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+/**
+ * True when Node was started on this file. Compares real paths: a naive `file://${argv[1]}` check
+ * fails when the path has a space (URL-encoded as %20, as in Claude Desktop's
+ * "~/Library/Application Support/..." plugin copies) or runs through a symlink, and then the hook
+ * silently does nothing.
+ */
+export function invokedDirectly(argv1, moduleUrl) {
+	try {
+		return Boolean(argv1) && realpathSync(argv1) === realpathSync(fileURLToPath(moduleUrl));
+	} catch {
+		return false;
+	}
+}
+
+if (invokedDirectly(process.argv[1], import.meta.url)) await main();

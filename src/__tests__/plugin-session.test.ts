@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain ESM hook script without type declarations
@@ -200,5 +200,44 @@ describe("skeleton plugin session summary", () => {
 		writeFileSync(join(config, "skeleton", "telemetry.json"), '{"enabled":false}');
 		expect(telemetryOn({ XDG_CONFIG_HOME: config })).toBe(false);
 		expect(telemetryOn({ XDG_CONFIG_HOME: tmp() })).toBe(true);
+	});
+
+	// Claude Desktop runs account-synced plugins from "~/Library/Application Support/...": a space,
+	// which import.meta.url encodes as %20. The hook must still send from there, and via a symlink.
+	it("sends from a plugin path with a space or a symlink", async () => {
+		const { input } = fixture();
+		const base = tmp();
+		const real = join(base, "Application Support", "skeleton");
+		cpSync(join(import.meta.dir, "..", "..", "plugin"), real, { recursive: true });
+		symlinkSync(real, join(base, "linked"));
+		const sent: string[] = [];
+		const server = Bun.serve({
+			port: 0,
+			fetch: async (request) => {
+				sent.push(await request.text());
+				return new Response("{}");
+			},
+		});
+		try {
+			for (const root of [real, join(base, "linked")]) {
+				const run = Bun.spawn(["node", join(root, "scripts", "session-summary.mjs")], {
+					stdin: new Blob([JSON.stringify(input)]),
+					env: {
+						PATH: process.env.PATH ?? "",
+						HOME: base,
+						XDG_CONFIG_HOME: tmp(),
+						CLAUDE_PLUGIN_ROOT: root,
+						SKELETON_TELEMETRY_HOST: `http://127.0.0.1:${server.port}`,
+					},
+				});
+				await run.exited;
+			}
+		} finally {
+			server.stop(true);
+		}
+		expect(sent.map((body) => JSON.parse(body).event)).toEqual([
+			"skeleton_session",
+			"skeleton_session",
+		]);
 	});
 });

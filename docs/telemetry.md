@@ -51,6 +51,8 @@ claude plugin marketplace add csark0812/toolbox
 claude plugin install skeleton@csark0812
 ```
 
+The hook runs from wherever Claude Code keeps the plugin, including paths with spaces or symlinks, such as Claude Desktop's copy of an account-installed plugin under `~/Library/Application Support/Claude/`. When the same plugin is installed both locally and on the claude.ai account, Claude Desktop uses the account copy and the CLI uses the local one.
+
 | Property | Purpose |
 | --- | --- |
 | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `total_tokens` | Tokens of the main session and its subagents, counted once per API response |
