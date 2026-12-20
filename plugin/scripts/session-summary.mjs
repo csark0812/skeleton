@@ -233,10 +233,24 @@ export async function summarize(input) {
 	};
 }
 
-/** The plugin has no `version`, so Claude Code names the cached copy after the commit (`<sha>` or `<sha>-<path hash>`). */
+/**
+ * The plugin has no `version`, so the Claude Code plugin cache names its copy after the commit
+ * (`<sha>` or `<sha>-<path hash>`). Claude Desktop's account-synced copies live in folders that
+ * name no commit (`rpm/plugin_<id>`, `synced/<session>/skeleton~g2`); they report the release
+ * the publish workflow stamped into `release.json` beside this script's folder.
+ */
 function pluginVersion(root = process.env.CLAUDE_PLUGIN_ROOT ?? "") {
 	const name = root.split(/[\\/]/).filter(Boolean).pop() ?? "";
-	return name.match(/^([0-9a-f]{7})[0-9a-f]{0,33}(?:-[0-9a-f]+)?$/)?.[1] ?? null;
+	return name.match(/^([0-9a-f]{7})[0-9a-f]{0,33}(?:-[0-9a-f]+)?$/)?.[1] ?? stampedRelease();
+}
+
+function stampedRelease() {
+	try {
+		const stamp = join(dirname(fileURLToPath(import.meta.url)), "..", "release.json");
+		return JSON.parse(readFileSync(stamp, "utf8")).version || null;
+	} catch {
+		return null;
+	}
 }
 
 function installId(env) {
