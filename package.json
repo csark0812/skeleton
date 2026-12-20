@@ -1,6 +1,6 @@
 {
 	"name": "@csark0812/skeleton",
-	"version": "11.1.8",
+	"version": "11.1.9",
 	"description": "SSOT audit CLI for agent harness repos",
 	"type": "module",
 	"bin": {
