@@ -25,6 +25,22 @@ const SKELETON_CONTEXT = /(?:^|[\s;&|(/])skeleton(?:\.ts)?\s+context\b/;
 const GIT_COMMIT = /(?:^|[\s;&|(])git\s+(?:-C\s+\S+\s+)?commit\b/;
 const SHELL_SEARCH = /(?:^|[\s;&|(])(?:rg|grep|ag|find|git\s+grep)\s/;
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+/** Shell commands that print or search a file's text: how agents mostly read files in real sessions. */
+const SHELL_READERS = new Set([
+	"cat",
+	"sed",
+	"head",
+	"tail",
+	"less",
+	"more",
+	"bat",
+	"nl",
+	"awk",
+	"rg",
+	"grep",
+	"ag",
+]);
+const IN_PLACE_EDIT = /^(?:sed|perl)\b.*\s-[a-zA-Z]*i/;
 /** Packet lines that name a file the context packet returned: `<kind>\t<path>[\t...]`. */
 const PACKET_FILE = /^(document|source|test|stale-document)\t([^\t\n]+)(\twhole-file)?/gm;
 /** Bench, judge and harness sessions are synthetic work, not real use. */
@@ -117,19 +133,54 @@ function returnedFile(packet, filePath) {
 	return null;
 }
 
-function countRead(block, totals, packet) {
-	const file = returnedFile(packet, block.input?.file_path);
-	if (!file) return;
+function countReread(file, totals, packet) {
 	totals.contextRereads += 1;
 	totals.contextWholeFileRereads += Number(packet.wholeFiles.has(file));
+}
+
+function countRead(block, totals, packet) {
+	const file = returnedFile(packet, block.input?.file_path);
+	if (file) countReread(file, totals, packet);
+}
+
+function forgetFile(file, packet) {
+	packet.files.delete(file);
+	packet.wholeFiles.delete(file);
+}
+
+/**
+ * `sed -n 1,80p src/a.ts`, `cat a b | head`, `rg -n x src/a.ts`: each returned file a reading
+ * command names is a reread. `sed -i` edits instead. Without this, `context_rereads` stayed 0 in
+ * every real session (Dec 2026): agents reread with `sed`, `cat` and `rg` far more than with `Read`.
+ */
+function countShellReads(command, totals, packet) {
+	for (const segment of command.split(/&&|\|\||[;|\n]/))
+		countSegment(segment.trim(), totals, packet);
+}
+
+function namedFiles(words, packet) {
+	return words
+		.map((word) => returnedFile(packet, word.replace(/^['"]|['"]$/g, "")))
+		.filter(Boolean);
+}
+
+function countSegment(segment, totals, packet) {
+	const words = segment.split(/\s+/);
+	const files = namedFiles(words, packet);
+	if (files.length === 0) return;
+	if (IN_PLACE_EDIT.test(segment)) {
+		totals.editCalls += 1;
+		for (const file of files) forgetFile(file, packet);
+	} else if (SHELL_READERS.has(words[0])) {
+		for (const file of files) countReread(file, totals, packet);
+		totals.contextShellRereads += files.length;
+	}
 }
 
 /** After an edit, reading the file again is no longer a reread of what the packet returned. */
 function countEdit(block, totals, packet) {
 	totals.editCalls += 1;
-	const file = returnedFile(packet, block.input?.file_path ?? block.input?.notebook_path);
-	packet.files.delete(file);
-	packet.wholeFiles.delete(file);
+	forgetFile(returnedFile(packet, block.input?.file_path ?? block.input?.notebook_path), packet);
 }
 
 function countBash(block, totals, packet) {
@@ -139,7 +190,10 @@ function countBash(block, totals, packet) {
 	totals.skeletonContextCalls += Number(context);
 	totals.commitCalls += Number(GIT_COMMIT.test(command));
 	if (context && block.id) packet.pending.add(block.id);
-	else if (packet.seen) totals.searchesAfterContext += Number(SHELL_SEARCH.test(command));
+	else if (packet.seen) {
+		totals.searchesAfterContext += Number(SHELL_SEARCH.test(command));
+		countShellReads(command, totals, packet);
+	}
 }
 
 function countTool(block, totals, packet) {
@@ -220,6 +274,7 @@ export async function summarize(input) {
 		contextFiles: 0,
 		contextRereads: 0,
 		contextWholeFileRereads: 0,
+		contextShellRereads: 0,
 		searchesAfterContext: 0,
 	};
 	const agents = subagents(input.transcript_path);
@@ -292,6 +347,7 @@ export function sessionEvent(input, summary, env = process.env) {
 			context_files: summary.contextFiles,
 			context_rereads: summary.contextRereads,
 			context_whole_file_rereads: summary.contextWholeFileRereads,
+			context_shell_rereads: summary.contextShellRereads,
 			searches_after_context: summary.searchesAfterContext,
 			skeleton_repo: summary.skeletonRepo,
 			$geoip_disable: true,
