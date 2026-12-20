@@ -64,7 +64,7 @@ The hook runs from wherever Claude Code keeps the plugin, including paths with s
 | `context_rereads`, `context_whole_file_rereads` | `Read` calls, after a packet, of a file that packet returned and the session has not edited since, and of a file it returned whole. A whole-file reread gets nothing new: the lab saw it with `gpt-5.6-luna` ([efficacy.md](developer/efficacy.md#stale-doc-reference-token-gate)) |
 | `searches_after_context` | `Grep` and `Glob` calls and Bash `rg`, `grep`, `ag`, `find`, or `git grep` commands after the first packet |
 | `skeleton_repo` | Whether the working directory is inside a repository with a `skeleton.toml` |
-| `session_hash`, `end_reason`, `tool_version` | The same hash as `skeleton_command`, why the session ended, and the plugin commit |
+| `session_hash`, `end_reason`, `tool_version` | The same hash as `skeleton_command`, why the session ended, and the plugin commit (Claude Desktop's synced copies, whose folder names no commit, send the release version stamped in `plugin/release.json`) |
 
 The hook reads the session transcript on the machine and sends counts only. It matches packet paths against later reads on the machine and sends only the counts: no prompts, replies, commands, paths, file names, or repository names. The same switches turn it off as for the CLI. It runs every session, also in repositories without Skeleton, because those sessions are the comparison group. It uses Node built-ins only, so it needs no install step.
 

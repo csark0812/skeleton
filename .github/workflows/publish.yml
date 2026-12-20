@@ -89,8 +89,10 @@ jobs:
             NEW_VERSION=$(node -p "require('./package.json').version")
           fi
 
+          # Claude Desktop's synced plugin copies have no commit in their folder name and report this.
+          printf '{\n\t"version": "%s"\n}\n' "$NEW_VERSION" > plugin/release.json
           echo "NEW_VERSION=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          git add package.json skills-lock.json
+          git add package.json skills-lock.json plugin/release.json
           git commit -m "chore: release v$NEW_VERSION [skip ci]"
           git tag "v$NEW_VERSION"
 

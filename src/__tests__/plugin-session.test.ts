@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain ESM hook script without type declarations
@@ -191,6 +199,42 @@ describe("skeleton plugin session summary", () => {
 		expect(JSON.stringify(sent[0])).not.toContain(repo);
 	});
 
+	// Claude Desktop runs account-synced plugins from folders not named after a commit
+	// (`rpm/plugin_<id>`, `synced/<session>/skeleton~g2`). Those events must still say which
+	// release sent them, while plugin-cache copies keep reporting their commit.
+	it("reports a version from every install folder", async () => {
+		const release = JSON.parse(
+			readFileSync(join(import.meta.dir, "..", "..", "package.json"), "utf8"),
+		).version as string;
+		const versionFrom = async (root: string) => {
+			const sent: { properties: Record<string, unknown> }[] = [];
+			await main({
+				stdin: () => JSON.stringify(fixture().input),
+				env: { XDG_CONFIG_HOME: tmp(), CLAUDE_PLUGIN_ROOT: root },
+				fetchImpl: async (_url: string, init: { body: string }) => {
+					sent.push(JSON.parse(init.body));
+					return { ok: true };
+				},
+			});
+			return sent[0]?.properties.tool_version;
+		};
+		expect(await versionFrom("/cache/csark0812/skeleton/a1b2c3d4e5f6-5e689e2b")).toBe("a1b2c3d");
+		expect(await versionFrom("/cache/csark0812/skeleton/a1b2c3d")).toBe("a1b2c3d");
+		expect(
+			await versionFrom(
+				"/Users/u/Library/Application Support/Claude/local-agent-mode-sessions/a/b/rpm/plugin_01JErZi8Z9MGqMTnNaSkJp4p",
+			),
+		).toBe(release);
+		expect(await versionFrom("/Users/u/.claude/plugins/synced/a_b/skeleton~g2")).toBe(release);
+		expect(await versionFrom("")).toBe(release);
+	});
+
+	it("stamps the plugin with the package's release version", () => {
+		const read = (path: string) =>
+			JSON.parse(readFileSync(join(import.meta.dir, "..", "..", path), "utf8")).version;
+		expect(read("plugin/release.json")).toBe(read("package.json"));
+	});
+
 	it("honors the CLI's off switches", () => {
 		expect(telemetryOn({ DO_NOT_TRACK: "1" })).toBe(false);
 		expect(telemetryOn({ SKELETON_TELEMETRY: "0" })).toBe(false);
@@ -238,6 +282,11 @@ describe("skeleton plugin session summary", () => {
 		expect(sent.map((body) => JSON.parse(body).event)).toEqual([
 			"skeleton_session",
 			"skeleton_session",
+		]);
+		const release = JSON.parse(readFileSync(join(real, "release.json"), "utf8")).version;
+		expect(sent.map((body) => JSON.parse(body).properties.tool_version)).toEqual([
+			release,
+			release,
 		]);
 	});
 });
