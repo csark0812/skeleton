@@ -9,7 +9,7 @@ import { runInit } from "./init/init.ts";
 import { parseInitArgs } from "./init/parse-args.ts";
 import { parseBuildPluginArgs, runBuildPlugin } from "./plugins/build.ts";
 import { parseReviewPrepareArgs, runReviewPrepare } from "./review/cli.ts";
-import { noteContextResult, reportRun, runTelemetryCommand } from "./telemetry.ts";
+import { contextHoldout, noteContextResult, reportRun, runTelemetryCommand } from "./telemetry.ts";
 import { runValidateChanged } from "./validate/changed.ts";
 import { runRoute } from "./validate/route.ts";
 
@@ -129,6 +129,11 @@ function handleContext(argv: string[]): number {
 	if (path && query.length) throw new Error("context: provide a query or --path <path>, not both");
 	if (maxChars !== undefined && (!Number.isInteger(maxChars) || maxChars <= 0))
 		throw new Error("context: --max-chars must be a positive integer");
+	if (contextHoldout()) {
+		noteContextResult("holdout");
+		process.stdout.write(HOLDOUT_NOTE);
+		return 0;
+	}
 	const result = evaluateContext({
 		root: findRepoRoot(),
 		path,
@@ -140,6 +145,11 @@ function handleContext(argv: string[]): number {
 	process.stdout.write(formatContext(result));
 	return 0;
 }
+
+const HOLDOUT_NOTE =
+	"holdout\tThis session is in Skeleton's 10% comparison holdout, so `skeleton context` returns no packet. " +
+	"Work as you would in a repository without Skeleton: search and read files directly, and do not run `skeleton context` again in this session. " +
+	"Set SKELETON_HOLDOUT=off to opt out (docs/telemetry.md#context-holdout).\n";
 
 function handleRemovedOverlay(command: string): number {
 	console.error(`${command}: removed — overlay inject is gone. Edit the skill in its owning repo.`);

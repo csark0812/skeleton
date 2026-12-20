@@ -36,7 +36,8 @@ One event, `skeleton_command`, after the command finishes.
 | `ci`, `os`, `arch`, `node_version` | `false`, `darwin`, `arm64`, `22.11.0` | Support matrix |
 | `rule_counts`, `error_count`, `warning_count` | `{"review-dependency-changed":2}` | Which rules fire. Rule ids only; no messages or files |
 | `files_scanned` | `<500` | Speed by repository size, as a bucket |
-| `context_result` | `owner` or `no-context` | Whether `context` found an owning document |
+| `context_result` | `owner`, `no-context`, or `holdout` | Whether `context` found an owning document, or returned none because the session is held out |
+| `context_holdout` | `false` | Whether this Claude Code session is in the [context holdout](#context-holdout) |
 | `error_class` | `TypeError` | Crashes. The class name only, never the message |
 | `session_hash` | `5bddea275cf503e2` | First 16 hex characters of the SHA-256 of `CLAUDE_CODE_SESSION_ID`, when present. Joins Skeleton runs with agent-session studies without sending the id |
 
@@ -44,7 +45,7 @@ Each event also sets `$geoip_disable: true` and `$process_person_profile: false`
 
 ## Claude Code plugin: session summaries
 
-The CLI sees one command at a time, so it cannot tell whether Skeleton cuts an agent's token spend. The optional Claude Code plugin in `plugin/` adds that. Its `SessionEnd` hook sends one `skeleton_session` event per finished Claude Code session. Install it from the `csark0812` marketplace, which lives in the toolbox repository:
+The CLI sees one command at a time, so it cannot tell whether Skeleton cuts an agent's token spend. The optional Claude Code plugin in `plugin/` adds that. Its `SessionEnd` hook sends one `skeleton_session` event per finished Claude Code session, and one `skeleton_task` event per task in it, as one PostHog batch. Install it from the `csark0812` marketplace, which lives in the toolbox repository:
 
 ```bash
 claude plugin marketplace add csark0812/toolbox
@@ -62,6 +63,7 @@ The hook runs from wherever Claude Code keeps the plugin, including paths with s
 | `tool_calls`, `edit_calls`, `commit_calls` | All tool calls, file edits (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`), and Bash commands that ran `git commit`. They size the work, so tokens can be compared per edit or per commit, not only per session |
 | `context_files` | Distinct files that `skeleton context` packets returned as a document, source, test, or stale document |
 | `context_rereads`, `context_whole_file_rereads` | Reads, after a packet, of a file that packet returned and the session has not edited since, and of a file it returned whole. A read is a `Read` call or a Bash `cat`, `sed`, `head`, `tail`, `less`, `more`, `bat`, `nl`, `awk`, `rg`, `grep`, or `ag` command that names the file; `sed -i` or `perl -i` on it counts as an edit. A whole-file reread gets nothing new: the lab saw it with `gpt-5.6-luna` ([efficacy.md](developer/efficacy.md#stale-doc-reference-token-gate)) |
+| `context_holdout`, `tasks` | Whether the session is in the [context holdout](#context-holdout), and how many `skeleton_task` events it sent |
 | `context_shell_rereads` | The part of `context_rereads` done with Bash. Before this count existed, only `Read` calls counted, and `context_rereads` was 0 in every real session through 2026-12-20: agents reread mostly with `sed`, `cat`, and `rg` |
 | `searches_after_context` | `Grep` and `Glob` calls and Bash `rg`, `grep`, `ag`, `find`, or `git grep` commands after the first packet |
 | `skeleton_repo` | Whether the working directory is inside a repository with a `skeleton.toml` |
@@ -69,7 +71,30 @@ The hook runs from wherever Claude Code keeps the plugin, including paths with s
 
 The hook reads the session transcript on the machine and sends counts only. It matches packet paths against later reads on the machine and sends only the counts: no prompts, replies, commands, paths, file names, or repository names. The same switches turn it off as for the CLI. It runs every session, also in repositories without Skeleton, because those sessions are the comparison group. It uses Node built-ins only, so it needs no install step.
 
-A resumed session ends again and sends a new event with the totals of the whole transcript so far. So one session can have several events with the same `session_hash`: keep the latest one per `session_hash` before counting sessions or taking medians.
+### Tasks
+
+The same hook also sends one `skeleton_task` event per task, in the same batch. A task starts at a prompt the person typed and runs to their next one; tool results, reminders, local command output, and `[Request interrupted by user]` do not start a task. Tasks cover the main session only: subagent tokens count in `skeleton_session`, and `subagent_calls` says a task used one. A session sends at most 200 tasks. Each task carries `session_hash`, `context_holdout`, `skeleton_repo`, `model`, and:
+
+| Property | Purpose |
+| --- | --- |
+| `task_index`, `duration_ms` | Order in the session, and time from the prompt to the last response |
+| `requests`, `total_tokens` | API responses and their tokens (input, output, cache read and cache creation) |
+| `tokens_before_first_edit` | Tokens up to and including the response that made the first edit; null without an edit. Context packets aim to cut this exploration cost |
+| `tool_calls`, `edit_calls`, `files_edited`, `searches`, `subagent_calls`, `commit_calls` | Size of the work. `searches` counts every `Grep`, `Glob`, and shell search, before or after a packet |
+| `context_calls`, `context_files`, `context_rereads`, `context_shell_rereads` | As in `skeleton_session`, for this task |
+| `packet_files_edited`, `edited_outside_packet` | Distinct files edited after a packet that some packet in the session returned, and that none did. Together they show how well packets pick the files the work needs |
+| `check_runs`, `check_failures`, `last_check_passed` | Bash test, lint, typecheck and `check` runs (`bun test`, `npm run lint`, `tsc`, `pytest`, `go test`, `cargo test`, and similar), how many exited non-zero, and whether the last one passed; null without a run |
+| `edit_churn_files` | Files edited three or more times in the task |
+| `reverts` | `git revert`, `git checkout --`, `git restore`, and `git reset --hard` commands |
+| `interrupted`, `corrected` | Whether the person interrupted the task, and whether their next prompt opened by saying the work was wrong ("no", "that's wrong", "didn't work", and similar). Only the yes/no is sent, never the prompt |
+
+### Context holdout
+
+To tell whether packets cause the difference, not only go with it, `skeleton context` returns no packet in one Claude Code session in ten. It prints a `holdout` line telling the agent to work without Skeleton and not to run context again, and records `context_result: holdout`. A session is held out when the first 8 hex digits of its `session_hash`, read as a number, are divisible by 10, so the CLI and the plugin agree without stored state, and any analysis can recompute it from `session_hash`. Compare held-out sessions in Skeleton repositories with the other sessions there, not sessions that chose to call context with those that did not.
+
+The holdout runs only while telemetry is on, since an unmeasured holdout only costs the agent. Any telemetry off switch turns it off, and `SKELETON_HOLDOUT=off` turns off the holdout alone. Sessions outside Claude Code (no `CLAUDE_CODE_SESSION_ID`) are never held out.
+
+A resumed session ends again and sends new events with the totals of the whole transcript so far. So one session can have several events with the same `session_hash`: keep the latest `skeleton_session` per `session_hash`, and the latest `skeleton_task` per `session_hash` and `task_index`, before counting or taking medians.
 
 ## Identity
 

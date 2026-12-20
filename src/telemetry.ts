@@ -41,7 +41,7 @@ interface Collected {
 	errors: number;
 	warnings: number;
 	filesScanned?: number;
-	contextResult?: "owner" | "no-context";
+	contextResult?: "owner" | "no-context" | "holdout";
 }
 
 const collected: Collected = { ruleCounts: {}, errors: 0, warnings: 0 };
@@ -59,8 +59,8 @@ export function noteDiagnostics(
 	if (fileCount !== undefined) collected.filesScanned = (collected.filesScanned ?? 0) + fileCount;
 }
 
-export function noteContextResult(found: boolean): void {
-	collected.contextResult = found ? "owner" : "no-context";
+export function noteContextResult(found: boolean | "holdout"): void {
+	collected.contextResult = found === "holdout" ? "holdout" : found ? "owner" : "no-context";
 }
 
 function configDir(env: Env): string {
@@ -150,6 +150,20 @@ function sessionHash(env: Env): string | undefined {
 	return id ? createHash("sha256").update(id).digest("hex").slice(0, 16) : undefined;
 }
 
+/**
+ * The context holdout: in one Claude Code session in ten, `skeleton context` returns no packet, so
+ * real sessions with and without packets can be compared at random (docs/telemetry.md#context-holdout).
+ * Only while telemetry is on, since an unmeasured holdout only costs the agent. The plugin derives the
+ * same answer from `session_hash`, so no state is stored.
+ */
+export function contextHoldout(env: Env = process.env): boolean {
+	const override = env.SKELETON_HOLDOUT?.toLowerCase();
+	if (override && ["0", "false", "off", "no"].includes(override)) return false;
+	if (resolveSettings(env).mode !== "on") return false;
+	const hash = sessionHash(env);
+	return hash !== undefined && Number.parseInt(hash.slice(0, 8), 16) % 10 === 0;
+}
+
 function storedInstallId(env: Env): string | undefined {
 	try {
 		const id = readFileSync(installIdPath(env), "utf8").trim();
@@ -180,6 +194,7 @@ export function buildEvent(facts: RunFacts, env: Env, isTty: boolean): Record<st
 		warning_count: collected.warnings,
 		files_scanned: bucket(collected.filesScanned),
 		context_result: collected.contextResult,
+		context_holdout: contextHoldout(env),
 		error_class: facts.errorClass,
 		session_hash: sessionHash(env),
 		$geoip_disable: true,

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	buildEvent,
+	contextHoldout,
 	detectInvoker,
 	flagNames,
 	installIdPath,
@@ -140,5 +141,34 @@ describe("reportRun", () => {
 		} finally {
 			globalThis.fetch = original;
 		}
+	});
+});
+
+describe("contextHoldout", () => {
+	// sha256("session-14") starts with a value divisible by 10; sha256("session-1") does not.
+	const on = (extra: Record<string, string>) => configEnv({ ...extra });
+
+	it("holds out one Claude Code session in ten, by session hash", () => {
+		expect(contextHoldout(on({ CLAUDE_CODE_SESSION_ID: "session-14" }))).toBe(true);
+		expect(contextHoldout(on({ CLAUDE_CODE_SESSION_ID: "session-1" }))).toBe(false);
+	});
+
+	it("never holds out without a session, with telemetry off, or with SKELETON_HOLDOUT=off", () => {
+		expect(contextHoldout(on({}))).toBe(false);
+		expect(contextHoldout(on({ CLAUDE_CODE_SESSION_ID: "session-14", DO_NOT_TRACK: "1" }))).toBe(
+			false,
+		);
+		expect(
+			contextHoldout(on({ CLAUDE_CODE_SESSION_ID: "session-14", SKELETON_TELEMETRY: "log" })),
+		).toBe(false);
+		expect(
+			contextHoldout(on({ CLAUDE_CODE_SESSION_ID: "session-14", SKELETON_HOLDOUT: "off" })),
+		).toBe(false);
+	});
+
+	it("is marked on skeleton_command events", () => {
+		const env = on({ CLAUDE_CODE_SESSION_ID: "session-14" });
+		const event = buildEvent({ argv: ["context", "x"], exitCode: 0, durationMs: 1 }, env, false);
+		expect((event.properties as Record<string, unknown>).context_holdout).toBe(true);
 	});
 });
