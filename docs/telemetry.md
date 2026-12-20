@@ -61,12 +61,15 @@ The hook runs from wherever Claude Code keeps the plugin, including paths with s
 | `skeleton_calls`, `skeleton_context_calls` | Bash commands that ran the Skeleton CLI, and those that ran `skeleton context` |
 | `tool_calls`, `edit_calls`, `commit_calls` | All tool calls, file edits (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`), and Bash commands that ran `git commit`. They size the work, so tokens can be compared per edit or per commit, not only per session |
 | `context_files` | Distinct files that `skeleton context` packets returned as a document, source, test, or stale document |
-| `context_rereads`, `context_whole_file_rereads` | `Read` calls, after a packet, of a file that packet returned and the session has not edited since, and of a file it returned whole. A whole-file reread gets nothing new: the lab saw it with `gpt-5.6-luna` ([efficacy.md](developer/efficacy.md#stale-doc-reference-token-gate)) |
+| `context_rereads`, `context_whole_file_rereads` | Reads, after a packet, of a file that packet returned and the session has not edited since, and of a file it returned whole. A read is a `Read` call or a Bash `cat`, `sed`, `head`, `tail`, `less`, `more`, `bat`, `nl`, `awk`, `rg`, `grep`, or `ag` command that names the file; `sed -i` or `perl -i` on it counts as an edit. A whole-file reread gets nothing new: the lab saw it with `gpt-5.6-luna` ([efficacy.md](developer/efficacy.md#stale-doc-reference-token-gate)) |
+| `context_shell_rereads` | The part of `context_rereads` done with Bash. Before this count existed, only `Read` calls counted, and `context_rereads` was 0 in every real session through 2026-12-20: agents reread mostly with `sed`, `cat`, and `rg` |
 | `searches_after_context` | `Grep` and `Glob` calls and Bash `rg`, `grep`, `ag`, `find`, or `git grep` commands after the first packet |
 | `skeleton_repo` | Whether the working directory is inside a repository with a `skeleton.toml` |
 | `session_hash`, `end_reason`, `tool_version` | The same hash as `skeleton_command`, why the session ended, and the plugin commit |
 
 The hook reads the session transcript on the machine and sends counts only. It matches packet paths against later reads on the machine and sends only the counts: no prompts, replies, commands, paths, file names, or repository names. The same switches turn it off as for the CLI. It runs every session, also in repositories without Skeleton, because those sessions are the comparison group. It uses Node built-ins only, so it needs no install step.
+
+A resumed session ends again and sends a new event with the totals of the whole transcript so far. So one session can have several events with the same `session_hash`: keep the latest one per `session_hash` before counting sessions or taking medians.
 
 ## Identity
 

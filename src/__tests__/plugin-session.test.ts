@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 // @ts-expect-error plain ESM hook script without type declarations
 import { main, summarize, telemetryOn } from "../../plugin/scripts/session-summary.mjs";
 
@@ -163,6 +164,52 @@ describe("skeleton plugin session summary", () => {
 		expect(
 			await summarize({ session_id: "s3", transcript_path: transcript, cwd: dir }),
 		).toMatchObject({ contextFiles: 2, contextRereads: 1, contextWholeFileRereads: 0 });
+	});
+
+	it("counts shell reads and searches of a returned file as rereads, as real sessions do them", async () => {
+		const dir = tmp();
+		const transcript = join(dir, "s4.jsonl");
+		const tool = (id: string, name: string, input: object) => ({
+			type: "tool_use",
+			id,
+			name,
+			input,
+		});
+		// Real transcripts carry a Bash result as a plain string.
+		const result = (id: string, content: string) =>
+			`${JSON.stringify({
+				type: "user",
+				message: { content: [{ type: "tool_result", tool_use_id: id, content }] },
+			})}\n`;
+		const sh = (id: string, command: string) => tool(id, "Bash", { command });
+		writeFileSync(
+			transcript,
+			assistant("m1", "claude-test", [sh("c1", 'npx --no-install skeleton context "retry"')]) +
+				result(
+					"c1",
+					"document\tdocs/billing.md\tcurrent\nsource\tsrc/billing.ts\twhole-file\ntest\tsrc/billing.test.ts",
+				) +
+				assistant("m2", "claude-test", [
+					sh("b1", "sed -n '1,80p' src/billing.ts"),
+					sh("b2", "cd /w/repo && cat docs/billing.md src/billing.test.ts | head -50"),
+					sh("b3", 'rg -n "retries" src/billing.ts'),
+					sh("b4", "rg -n retries src"),
+					sh("b5", "sed -i 's/3/4/' src/billing.ts"),
+					sh("b6", "head -20 src/billing.ts"),
+					sh("b7", "git diff -- src/billing.test.ts"),
+				]),
+		);
+		expect(
+			await summarize({ session_id: "s4", transcript_path: transcript, cwd: dir }),
+		).toMatchObject({
+			contextFiles: 3,
+			// b1 (whole file), b2 (two files), b3 (whole file); b6 follows an in-place edit; git is not a read.
+			contextRereads: 4,
+			contextShellRereads: 4,
+			contextWholeFileRereads: 2,
+			editCalls: 1,
+			searchesAfterContext: 2,
+		});
 	});
 
 	it("sends one skeleton_session event without paths, with the CLI's session hash", async () => {
