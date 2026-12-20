@@ -41,6 +41,16 @@ const SHELL_READERS = new Set([
 	"ag",
 ]);
 const IN_PLACE_EDIT = /^(?:sed|perl)\b.*\s-[a-zA-Z]*i/;
+/** Test, lint and typecheck runs: their exit status is the closest per-task accuracy signal. */
+const CHECK_COMMAND =
+	/(?:^|[\s;&|(])(?:(?:bun|npm|pnpm|yarn)\s+(?:run\s+)?(?:test|lint|typecheck|check)\b|(?:npx\s+|bunx\s+)?(?:vitest|jest|tsc|biome|eslint)\b|pytest\b|go\s+test\b|cargo\s+test\b|uv\s+run\s+pytest\b)/;
+const REVERT = /(?:^|[\s;&|(])git\s+(?:revert\b|checkout\s+--\s|restore\s|reset\s+--hard\b)/;
+/** A prompt that tells the agent its last work was wrong. Only the yes/no leaves the machine. */
+const CORRECTION =
+	/^\s*(?:no\b|nope\b|wrong\b|that'?s (?:not|wrong)|not what|undo\b|revert\b|you (?:broke|missed)|still (?:broken|fail|wrong)|(?:it )?(?:doesn'?t|didn'?t) work)/i;
+const NOT_A_PROMPT =
+	/^\s*(?:<(?:local-command|command-stdout|system-reminder|task-notification)|Caveat:)/;
+const MAX_TASKS = 200;
 /** Packet lines that name a file the context packet returned: `<kind>\t<path>[\t...]`. */
 const PACKET_FILE = /^(document|source|test|stale-document)\t([^\t\n]+)(\twhole-file)?/gm;
 /** Bench, judge and harness sessions are synthetic work, not real use. */
@@ -72,7 +82,7 @@ async function* records(path) {
 	});
 	for await (const line of lines) {
 		if (!line || line.length > MAX_LINE) continue;
-		if (!(line.includes('"assistant"') || line.includes('"tool_result"'))) continue;
+		if (!(line.includes('"assistant"') || line.includes('"user"'))) continue;
 		try {
 			yield JSON.parse(line);
 		} catch {
@@ -120,6 +130,7 @@ const resultText = (content) =>
 function packetState() {
 	return {
 		pending: new Set(),
+		checks: new Set(),
 		files: new Set(),
 		wholeFiles: new Set(),
 		counted: new Set(),
@@ -177,10 +188,19 @@ function countSegment(segment, totals, packet) {
 	}
 }
 
+function everReturned(packet, path) {
+	for (const file of packet.counted) if (path === file || path.endsWith(`/${file}`)) return true;
+	return false;
+}
+
 /** After an edit, reading the file again is no longer a reread of what the packet returned. */
 function countEdit(block, totals, packet) {
 	totals.editCalls += 1;
-	forgetFile(returnedFile(packet, block.input?.file_path ?? block.input?.notebook_path), packet);
+	const path = String(block.input?.file_path ?? block.input?.notebook_path ?? "");
+	totals.editsByFile.set(path, (totals.editsByFile.get(path) ?? 0) + 1);
+	if (packet.seen)
+		(everReturned(packet, path) ? totals.packetEdited : totals.outsideEdited).add(path);
+	forgetFile(returnedFile(packet, path), packet);
 }
 
 function countBash(block, totals, packet) {
@@ -189,6 +209,9 @@ function countBash(block, totals, packet) {
 	totals.skeletonCalls += Number(SKELETON_CALL.test(command));
 	totals.skeletonContextCalls += Number(context);
 	totals.commitCalls += Number(GIT_COMMIT.test(command));
+	totals.reverts += Number(REVERT.test(command));
+	totals.searches += Number(SHELL_SEARCH.test(command));
+	if (CHECK_COMMAND.test(command) && block.id) packet.checks.add(block.id);
 	if (context && block.id) packet.pending.add(block.id);
 	else if (packet.seen) {
 		totals.searchesAfterContext += Number(SHELL_SEARCH.test(command));
@@ -196,14 +219,21 @@ function countBash(block, totals, packet) {
 	}
 }
 
+const SEARCH_TOOLS = new Set(["Grep", "Glob"]);
+
+function countSearchTool(totals, packet) {
+	totals.searches += 1;
+	totals.searchesAfterContext += Number(packet.seen);
+}
+
 function countTool(block, totals, packet) {
 	totals.toolCalls += 1;
+	totals.subagentCalls += Number(block.name === "Agent" || block.name === "Task");
 	if (EDIT_TOOLS.has(block.name)) countEdit(block, totals, packet);
-	if (block.name === "Skill") totals.skillCalls += 1;
+	else if (SEARCH_TOOLS.has(block.name)) countSearchTool(totals, packet);
+	else if (block.name === "Skill") totals.skillCalls += 1;
 	else if (block.name === "Bash") countBash(block, totals, packet);
 	else if (block.name === "Read") countRead(block, totals, packet);
-	else if (packet.seen && (block.name === "Grep" || block.name === "Glob"))
-		totals.searchesAfterContext += 1;
 }
 
 /** Record the files a `skeleton context` result returned. Paths only stay on this machine. */
@@ -219,20 +249,145 @@ function readPacket(block, totals, packet) {
 	}
 }
 
-function countResults(content, totals, packet) {
-	if (!Array.isArray(content) || packet.pending.size === 0) return;
-	for (const block of content) if (block?.type === "tool_result") readPacket(block, totals, packet);
+/** A test, lint or typecheck result: `is_error` is set when the command exited non-zero. */
+function readCheck(block, totals, packet) {
+	if (!packet.checks.delete(block.tool_use_id)) return;
+	totals.checkRuns += 1;
+	totals.checkFailures += Number(block.is_error === true);
+	totals.lastCheckPassed = block.is_error !== true;
 }
 
-async function tally(path, totals) {
+function countResults(content, totals, packet) {
+	if (!Array.isArray(content)) return;
+	for (const block of content) {
+		if (block?.type !== "tool_result") continue;
+		readPacket(block, totals, packet);
+		readCheck(block, totals, packet);
+	}
+}
+
+/** `prompt`, `interrupt`, or null for tool results, reminders, local command output and meta notes. */
+export function promptKind(record) {
+	if (record.type !== "user" || record.isMeta || record.isSidechain || record.isCompactSummary)
+		return null;
+	const content = record.message?.content;
+	if (Array.isArray(content) && content.some((block) => block?.type === "tool_result")) return null;
+	const text = resultText(content);
+	if (!text.trim() || NOT_A_PROMPT.test(text)) return null;
+	return text.startsWith("[Request interrupted by user") ? "interrupt" : "prompt";
+}
+
+/** Session counters a task reports as the difference between its first and last record. */
+const TASK_COUNTERS = [
+	"requests",
+	"toolCalls",
+	"editCalls",
+	"searches",
+	"skeletonContextCalls",
+	"contextFiles",
+	"contextRereads",
+	"contextShellRereads",
+	"commitCalls",
+	"checkRuns",
+	"checkFailures",
+	"reverts",
+	"subagentCalls",
+];
+const tokenSum = (t) => t.input + t.output + t.cacheRead + t.cacheCreation;
+
+function snapshot(totals) {
+	const counts = Object.fromEntries(TASK_COUNTERS.map((key) => [key, totals[key]]));
+	return {
+		...counts,
+		tokens: tokenSum(totals),
+		packetEdited: totals.packetEdited.size,
+		outsideEdited: totals.outsideEdited.size,
+	};
+}
+
+function openTask(totals, record, index) {
+	totals.editsByFile = new Map();
+	totals.lastCheckPassed = null;
+	return {
+		index,
+		start: snapshot(totals),
+		startAt: Date.parse(record.timestamp ?? "") || null,
+		endAt: null,
+		tokensBeforeFirstEdit: null,
+		interrupted: false,
+		corrected: false,
+	};
+}
+
+function closeTask(task, totals) {
+	const end = snapshot(totals);
+	const delta = Object.fromEntries(TASK_COUNTERS.map((key) => [key, end[key] - task.start[key]]));
+	const edits = [...totals.editsByFile.values()];
+	const { skeletonContextCalls: contextCalls, ...counts } = delta;
+	return {
+		taskIndex: task.index,
+		...counts,
+		contextCalls,
+		totalTokens: end.tokens - task.start.tokens,
+		tokensBeforeFirstEdit: task.tokensBeforeFirstEdit,
+		filesEdited: edits.length,
+		editChurnFiles: edits.filter((count) => count >= 3).length,
+		packetFilesEdited: end.packetEdited - task.start.packetEdited,
+		editedOutsidePacket: end.outsideEdited - task.start.outsideEdited,
+		lastCheckPassed: totals.lastCheckPassed,
+		interrupted: task.interrupted,
+		corrected: task.corrected,
+		durationMs: task.startAt && task.endAt ? Math.max(0, task.endAt - task.startAt) : null,
+	};
+}
+
+/** Splits the main transcript into tasks: one per prompt from the person, up to the next one. */
+function taskTracker(totals) {
+	const tasks = [];
+	let current = null;
+	const finish = () =>
+		current && tasks.length < MAX_TASKS && tasks.push(closeTask(current, totals));
+	return {
+		tasks,
+		prompt(record, kind) {
+			if (kind === "interrupt") {
+				if (current) current.interrupted = true;
+				return;
+			}
+			if (current) current.corrected = CORRECTION.test(resultText(record.message?.content));
+			finish();
+			current = openTask(totals, record, tasks.length);
+		},
+		assistant(record, editsBefore) {
+			if (!current) return;
+			current.endAt = Date.parse(record.timestamp ?? "") || current.endAt;
+			if (current.tokensBeforeFirstEdit === null && totals.editCalls > editsBefore)
+				current.tokensBeforeFirstEdit = tokenSum(totals) - current.start.tokens;
+		},
+		finish,
+	};
+}
+
+function countAssistant(record, totals, state) {
+	countUsage(record, totals, state.seen);
+	for (const block of toolUses(record.message?.content)) countTool(block, totals, state.packet);
+}
+
+async function tally(path, totals, tracker = null) {
 	const seen = new Set();
 	const packet = packetState();
 	for await (const record of records(path)) {
-		if (record.type === "user") countResults(record.message?.content, totals, packet);
+		if (record.type === "user") {
+			countResults(record.message?.content, totals, packet);
+			const kind = tracker && promptKind(record);
+			if (kind) tracker.prompt(record, kind);
+		}
 		if (record.type !== "assistant") continue;
-		countUsage(record, totals, seen);
-		for (const block of toolUses(record.message?.content)) countTool(block, totals, packet);
+		const editsBefore = totals.editCalls;
+		countAssistant(record, totals, { seen, packet });
+		tracker?.assistant(record, editsBefore);
 	}
+	tracker?.finish();
 }
 
 /** Whether `cwd` is inside a repository with a `skeleton.toml`, looking up to the git root. */
@@ -276,14 +431,26 @@ export async function summarize(input) {
 		contextWholeFileRereads: 0,
 		contextShellRereads: 0,
 		searchesAfterContext: 0,
+		searches: 0,
+		reverts: 0,
+		subagentCalls: 0,
+		checkRuns: 0,
+		checkFailures: 0,
+		lastCheckPassed: null,
+		editsByFile: new Map(),
+		packetEdited: new Set(),
+		outsideEdited: new Set(),
 	};
+	const tracker = taskTracker(totals);
+	await tally(input.transcript_path, totals, tracker);
 	const agents = subagents(input.transcript_path);
-	for (const path of [input.transcript_path, ...agents]) await tally(path, totals);
+	for (const path of agents) await tally(path, totals);
 	const model = Object.entries(totals.models).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 	return {
 		...totals,
 		model,
 		subagents: agents.length,
+		tasks: tracker.tasks,
 		skeletonRepo: inSkeletonRepo(input.cwd ?? null),
 	};
 }
@@ -316,19 +483,41 @@ function installId(env) {
 	}
 }
 
-/** The PostHog capture body. Null for a session with no API response. */
+const hashSession = (id) => createHash("sha256").update(id).digest("hex").slice(0, 16);
+
+/** The CLI's context holdout (src/telemetry.ts `contextHoldout`): one session in ten, by session hash. */
+export function contextHoldout(sessionHash, env = process.env) {
+	if (["0", "false", "off", "no"].includes(String(env.SKELETON_HOLDOUT ?? "").toLowerCase()))
+		return false;
+	return Number.parseInt(sessionHash.slice(0, 8), 16) % 10 === 0;
+}
+
+/** Properties every event of this plugin carries: they join sessions, tasks and CLI runs. */
+function common(input, summary, env) {
+	const sessionHash = hashSession(input.session_id);
+	return {
+		tool: "skeleton",
+		tool_version: pluginVersion(env.CLAUDE_PLUGIN_ROOT),
+		client: "claude-code",
+		session_hash: sessionHash,
+		context_holdout: contextHoldout(sessionHash, env),
+		skeleton_repo: summary.skeletonRepo,
+		$geoip_disable: true,
+		$process_person_profile: false,
+		$ip: null,
+		$lib: "skeleton-plugin",
+	};
+}
+
+/** The `skeleton_session` event. Null for a session with no API response. */
 export function sessionEvent(input, summary, env = process.env) {
 	if (!(input.session_id && summary.requests)) return null;
 	return {
-		api_key: env.SKELETON_TELEMETRY_KEY || DEFAULT_KEY,
 		event: "skeleton_session",
 		distinct_id: installId(env) ?? randomUUID(),
 		timestamp: new Date().toISOString(),
 		properties: {
-			tool: "skeleton",
-			tool_version: pluginVersion(env.CLAUDE_PLUGIN_ROOT),
-			client: "claude-code",
-			session_hash: createHash("sha256").update(input.session_id).digest("hex").slice(0, 16),
+			...common(input, summary, env),
 			end_reason: input.reason ?? null,
 			model: summary.model,
 			input_tokens: summary.input,
@@ -349,12 +538,39 @@ export function sessionEvent(input, summary, env = process.env) {
 			context_whole_file_rereads: summary.contextWholeFileRereads,
 			context_shell_rereads: summary.contextShellRereads,
 			searches_after_context: summary.searchesAfterContext,
-			skeleton_repo: summary.skeletonRepo,
-			$geoip_disable: true,
-			$process_person_profile: false,
-			$ip: null,
-			$lib: "skeleton-plugin",
+			tasks: summary.tasks.length,
 		},
+	};
+}
+
+const snake = (key) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
+/** One `skeleton_task` event per prompt from the person: counts and yes/no signals only. */
+export function taskEvents(input, summary, env = process.env) {
+	if (!input.session_id) return [];
+	const shared = common(input, summary, env);
+	const distinctId = installId(env) ?? randomUUID();
+	const timestamp = new Date().toISOString();
+	return summary.tasks.map((task) => ({
+		event: "skeleton_task",
+		distinct_id: distinctId,
+		timestamp,
+		properties: {
+			...shared,
+			...Object.fromEntries(Object.entries(task).map(([key, value]) => [snake(key), value])),
+			model: summary.model,
+		},
+	}));
+}
+
+/** The PostHog batch: the session event, then one event per task. Null for a session with no API response. */
+export async function captureBody(input, env = process.env) {
+	const summary = await summarize(input);
+	const session = sessionEvent(input, summary, env);
+	if (!session) return null;
+	return {
+		api_key: env.SKELETON_TELEMETRY_KEY || DEFAULT_KEY,
+		batch: [session, ...taskEvents(input, summary, env)],
 	};
 }
 
@@ -369,9 +585,9 @@ export async function main({
 		const input = JSON.parse(stdin() || "null");
 		const path = input?.transcript_path;
 		if (!(path && existsSync(path)) || BENCH_PATH.test(input.cwd ?? path)) return null;
-		const body = sessionEvent(input, await summarize(input), env);
+		const body = await captureBody(input, env);
 		if (!body || typeof fetchImpl !== "function") return body;
-		await fetchImpl(`${env.SKELETON_TELEMETRY_HOST || DEFAULT_HOST}/i/v0/e/`, {
+		await fetchImpl(`${env.SKELETON_TELEMETRY_HOST || DEFAULT_HOST}/batch/`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify(body),

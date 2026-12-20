@@ -35,12 +35,8 @@ function makeRoot(): string {
 	return root;
 }
 
-function run(root: string, args: string[]) {
-	return spawnSync("bun", [CLI, "context", ...args], {
-		cwd: root,
-		encoding: "utf8",
-		env: process.env,
-	});
+function run(root: string, args: string[], env: Record<string, string | undefined> = process.env) {
+	return spawnSync("bun", [CLI, "context", ...args], { cwd: root, encoding: "utf8", env });
 }
 
 afterEach(() => {
@@ -49,6 +45,27 @@ afterEach(() => {
 });
 
 describe("context CLI", () => {
+	it("returns no packet in a held-out session and says to work without it", () => {
+		const root = makeRoot();
+		const env = { ...process.env, NODE_ENV: "", SKELETON_TELEMETRY: "", DO_NOT_TRACK: "" };
+		const held = run(root, ["billing retries"], {
+			...env,
+			XDG_CONFIG_HOME: root,
+			SKELETON_TELEMETRY_HOST: "http://127.0.0.1:9",
+			CLAUDE_CODE_SESSION_ID: "session-14",
+		});
+		expect(held.status).toBe(0);
+		expect(held.stdout).toStartWith("holdout\t");
+		expect(held.stdout).not.toContain("docs/billing.md");
+		const normal = run(root, ["billing retries"], {
+			...env,
+			XDG_CONFIG_HOME: root,
+			SKELETON_TELEMETRY_HOST: "http://127.0.0.1:9",
+			CLAUDE_CODE_SESSION_ID: "session-1",
+		});
+		expect(normal.stdout).toContain("docs/billing.md");
+	});
+
 	it("drains a large Node context packet through a pipe before exiting", () => {
 		const root = makeRoot();
 		for (let index = 0; index < 90; index++) {

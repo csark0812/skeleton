@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 // @ts-expect-error plain ESM hook script without type declarations
-import { main, summarize, telemetryOn } from "../../plugin/scripts/session-summary.mjs";
+import { main, summarize, taskEvents, telemetryOn } from "../../plugin/scripts/session-summary.mjs";
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -220,9 +220,144 @@ describe("skeleton plugin session summary", () => {
 		});
 	});
 
+	it("splits the session into tasks at each prompt, with packet hits and outcome signals", async () => {
+		const dir = tmp();
+		const transcript = join(dir, "s5.jsonl");
+		const tool = (id: string, name: string, input: object) => ({
+			type: "tool_use",
+			id,
+			name,
+			input,
+		});
+		const line = (record: object) => `${JSON.stringify(record)}\n`;
+		const prompt = (text: string, at: string, extra: object = {}) =>
+			line({ type: "user", timestamp: at, message: { role: "user", content: text }, ...extra });
+		const result = (id: string, content: string, isError = false) =>
+			line({
+				type: "user",
+				message: {
+					content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }],
+				},
+			});
+		const call = (id: string, at: string, blocks: object[], use: object = usage) =>
+			line({
+				type: "assistant",
+				timestamp: at,
+				message: { id, model: "claude-test", content: blocks, usage: use },
+			});
+		writeFileSync(
+			transcript,
+			prompt("fix the retry limit", "2026-12-20T10:00:00Z") +
+				call("a1", "2026-12-20T10:00:05Z", [
+					tool("c1", "Bash", { command: 'npx --no-install skeleton context "retry"' }),
+				]) +
+				result(
+					"c1",
+					"document\tdocs/billing.md\tcurrent\nsource\tsrc/billing.ts\ntest\tsrc/billing.test.ts",
+				) +
+				call("a2", "2026-12-20T10:00:10Z", [
+					tool("r1", "Read", { file_path: "/w/src/billing.ts" }),
+					tool("g1", "Grep", { pattern: "retry" }),
+				]) +
+				call("a3", "2026-12-20T10:00:20Z", [
+					tool("e1", "Edit", { file_path: "/w/src/billing.ts" }),
+					tool("e2", "Edit", { file_path: "/w/src/billing.ts" }),
+					tool("e3", "Edit", { file_path: "/w/src/billing.ts" }),
+					tool("e4", "Edit", { file_path: "/w/src/retry.ts" }),
+				]) +
+				call("a4", "2026-12-20T10:00:30Z", [tool("t1", "Bash", { command: "bun test src" })]) +
+				result("t1", "1 fail", true) +
+				call("a5", "2026-12-20T10:00:40Z", [tool("t2", "Bash", { command: "bun run lint" })]) +
+				result("t2", "ok") +
+				line({
+					type: "user",
+					isMeta: true,
+					message: { content: "<system-reminder>x</system-reminder>" },
+				}) +
+				prompt("no, that's wrong: keep 3 retries", "2026-12-20T10:01:00Z") +
+				call("b1", "2026-12-20T10:01:05Z", [
+					tool("v1", "Bash", { command: "git checkout -- src/retry.ts" }),
+				]) +
+				prompt("[Request interrupted by user]", "2026-12-20T10:01:10Z") +
+				prompt("<local-command-stdout>done</local-command-stdout>", "2026-12-20T10:01:11Z") +
+				prompt("thanks", "2026-12-20T10:02:00Z") +
+				call("c9", "2026-12-20T10:02:01Z", []),
+		);
+		const input = { session_id: "s5", transcript_path: transcript, cwd: dir };
+		const summary = await summarize(input);
+		expect(summary.tasks).toHaveLength(3);
+		const [first, second, third] = summary.tasks;
+		expect(first).toMatchObject({
+			taskIndex: 0,
+			requests: 5,
+			totalTokens: 115,
+			tokensBeforeFirstEdit: 69,
+			toolCalls: 9,
+			editCalls: 4,
+			filesEdited: 2,
+			editChurnFiles: 1,
+			searches: 1,
+			contextCalls: 1,
+			contextFiles: 3,
+			contextRereads: 1,
+			packetFilesEdited: 1,
+			editedOutsidePacket: 1,
+			checkRuns: 2,
+			checkFailures: 1,
+			lastCheckPassed: true,
+			reverts: 0,
+			interrupted: false,
+			corrected: true,
+			durationMs: 40_000,
+		});
+		expect(second).toMatchObject({
+			taskIndex: 1,
+			requests: 1,
+			editCalls: 0,
+			tokensBeforeFirstEdit: null,
+			lastCheckPassed: null,
+			reverts: 1,
+			interrupted: true,
+			corrected: false,
+		});
+		expect(third).toMatchObject({ taskIndex: 2, requests: 1, corrected: false });
+		const events = taskEvents(input, summary, { XDG_CONFIG_HOME: tmp() });
+		expect(events).toHaveLength(3);
+		expect(events[0]).toMatchObject({
+			event: "skeleton_task",
+			properties: {
+				session_hash: expect.stringMatching(/^[0-9a-f]{16}$/),
+				task_index: 0,
+				context_holdout: false,
+				tokens_before_first_edit: 69,
+				packet_files_edited: 1,
+				edited_outside_packet: 1,
+				last_check_passed: true,
+				corrected: true,
+			},
+		});
+		expect(JSON.stringify(events)).not.toContain("retr");
+	});
+
+	it("marks the one session in ten that the CLI holds out", async () => {
+		const { input } = fixture();
+		const sent: { batch: { event: string; properties: Record<string, unknown> }[] }[] = [];
+		await main({
+			stdin: () => JSON.stringify({ ...input, session_id: "session-14" }),
+			env: { XDG_CONFIG_HOME: tmp() },
+			fetchImpl: async (_url: string, init: { body: string }) => {
+				sent.push(JSON.parse(init.body));
+				return { ok: true };
+			},
+		});
+		const events = sent[0]?.batch ?? [];
+		expect(events.map((event) => event.event)).toEqual(["skeleton_session"]);
+		expect(events[0]?.properties.context_holdout).toBe(true);
+	});
+
 	it("sends one skeleton_session event without paths, with the CLI's session hash", async () => {
 		const { input, repo } = fixture();
-		const sent: { event: string; properties: Record<string, unknown> }[] = [];
+		const sent: { batch: { event: string; properties: Record<string, unknown> }[] }[] = [];
 		await main({
 			stdin: () => JSON.stringify(input),
 			env: {
@@ -235,8 +370,9 @@ describe("skeleton plugin session summary", () => {
 			},
 		});
 		expect(sent).toHaveLength(1);
-		expect(sent[0]?.event).toBe("skeleton_session");
-		expect(sent[0]?.properties).toMatchObject({
+		expect(sent[0]?.batch).toHaveLength(1);
+		expect(sent[0]?.batch[0]?.event).toBe("skeleton_session");
+		expect(sent[0]?.batch[0]?.properties).toMatchObject({
 			tool: "skeleton",
 			tool_version: "a1b2c3d",
 			total_tokens: 147,
@@ -254,7 +390,7 @@ describe("skeleton plugin session summary", () => {
 			readFileSync(join(import.meta.dir, "..", "..", "package.json"), "utf8"),
 		).version as string;
 		const versionFrom = async (root: string) => {
-			const sent: { properties: Record<string, unknown> }[] = [];
+			const sent: { batch: { properties: Record<string, unknown> }[] }[] = [];
 			await main({
 				stdin: () => JSON.stringify(fixture().input),
 				env: { XDG_CONFIG_HOME: tmp(), CLAUDE_PLUGIN_ROOT: root },
@@ -263,7 +399,7 @@ describe("skeleton plugin session summary", () => {
 					return { ok: true };
 				},
 			});
-			return sent[0]?.properties.tool_version;
+			return sent[0]?.batch[0]?.properties.tool_version;
 		};
 		expect(await versionFrom("/cache/csark0812/skeleton/a1b2c3d4e5f6-5e689e2b")).toBe("a1b2c3d");
 		expect(await versionFrom("/cache/csark0812/skeleton/a1b2c3d")).toBe("a1b2c3d");
@@ -326,12 +462,12 @@ describe("skeleton plugin session summary", () => {
 		} finally {
 			server.stop(true);
 		}
-		expect(sent.map((body) => JSON.parse(body).event)).toEqual([
+		expect(sent.map((body) => JSON.parse(body).batch[0].event)).toEqual([
 			"skeleton_session",
 			"skeleton_session",
 		]);
 		const release = JSON.parse(readFileSync(join(real, "release.json"), "utf8")).version;
-		expect(sent.map((body) => JSON.parse(body).properties.tool_version)).toEqual([
+		expect(sent.map((body) => JSON.parse(body).batch[0].properties.tool_version)).toEqual([
 			release,
 			release,
 		]);
