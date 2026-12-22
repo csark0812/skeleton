@@ -69,7 +69,11 @@ The hook runs from wherever Claude Code keeps the plugin, including paths with s
 | `skeleton_repo` | Whether the working directory is inside a repository with a `skeleton.toml` |
 | `session_hash`, `end_reason`, `tool_version` | The same hash as `skeleton_command`, why the session ended, and the plugin commit (Claude Desktop's synced copies, whose folder names no commit, send the release version stamped in `plugin/release.json`) |
 
-The hook reads the session transcript on the machine and sends counts only. It matches packet paths against later reads on the machine and sends only the counts: no prompts, replies, commands, paths, file names, or repository names. The same switches turn it off as for the CLI. It runs every session, also in repositories without Skeleton, because those sessions are the comparison group. It uses Node built-ins only, so it needs no install step.
+The hook reads the session transcript on the machine and sends counts only. It matches packet paths against later reads on the machine and sends only the counts: no prompts, replies, commands, paths, file names, or repository names. The same switches turn it off as for the CLI. It runs every session, also in repositories without Skeleton, because those sessions are the comparison group. It sends nothing for sessions in the system temp folder outside a Skeleton repository, or in benchmark workspaces: scripts and test suites start those, not people. It uses Node built-ins only, so it needs no install step.
+
+### Which copy sends
+
+Claude Desktop and cloud sessions run the claude.ai account's copy of the plugin. That copy refreshes when the marketplace repository (toolbox) changes, not when this one does, so a release here can wait there unseen: PR #62's task events were missing from real sessions for this reason. Toolbox pins the plugin's commit in its `.claude-plugin/marketplace.json`, and a daily workflow there moves the pin. To check which copy is reporting, group `skeleton_session` by `tool_version`: a null version is a copy older than 11.1.8, which sends no `skeleton_task` events.
 
 ### Tasks
 

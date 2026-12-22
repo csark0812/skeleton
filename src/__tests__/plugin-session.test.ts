@@ -355,6 +355,28 @@ describe("skeleton plugin session summary", () => {
 		expect(events[0]?.properties.context_holdout).toBe(true);
 	});
 
+	// Dec 2026: every skeleton_task event was a test suite's `claude -p` run in the temp folder.
+	it("sends nothing for a scripted session in the temp folder outside a Skeleton repository", async () => {
+		const { input, repo } = fixture();
+		const scratch = tmp();
+		const sentFrom = async (cwd: string) => {
+			let calls = 0;
+			await main({
+				stdin: () => JSON.stringify({ ...input, cwd }),
+				env: { XDG_CONFIG_HOME: tmp() },
+				fetchImpl: async () => {
+					calls += 1;
+					return { ok: true };
+				},
+			});
+			return calls;
+		};
+		expect(await sentFrom(tmpdir())).toBe(0);
+		expect(await sentFrom(scratch)).toBe(0);
+		expect(await sentFrom(repo)).toBe(1);
+		expect(await sentFrom(import.meta.dir)).toBe(1);
+	});
+
 	it("sends one skeleton_session event without paths, with the CLI's session hash", async () => {
 		const { input, repo } = fixture();
 		const sent: { batch: { event: string; properties: Record<string, unknown> }[] }[] = [];
