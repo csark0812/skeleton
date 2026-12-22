@@ -10,8 +10,8 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, sep } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -403,6 +403,32 @@ export function inSkeletonRepo(cwd) {
 	return false;
 }
 
+function realPath(path) {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
+}
+
+/**
+ * A session in the OS temp folder, outside any Skeleton repository, is a script's `claude -p` run.
+ * In Dec 2026 every `skeleton_task` event came from a test suite that started sessions there.
+ * The transcript cannot tell: those runs inherit the `entrypoint` of the app that started them.
+ */
+function scriptedInTemp(cwd) {
+	if (!cwd) return false;
+	const path = realPath(cwd);
+	const inTemp = [tmpdir(), "/tmp"]
+		.map(realPath)
+		.some((temp) => path === temp || path.startsWith(temp + sep));
+	return inTemp && !inSkeletonRepo(cwd);
+}
+
+/** Bench, judge and test-suite sessions are not real use. */
+const synthetic = (cwd, transcriptPath) =>
+	BENCH_PATH.test(cwd ?? transcriptPath) || scriptedInTemp(cwd);
+
 function subagents(transcriptPath) {
 	const dir = join(transcriptPath.replace(/\.jsonl$/, ""), "subagents");
 	if (!existsSync(dir)) return [];
@@ -584,7 +610,7 @@ export async function main({
 		if (!telemetryOn(env)) return null;
 		const input = JSON.parse(stdin() || "null");
 		const path = input?.transcript_path;
-		if (!(path && existsSync(path)) || BENCH_PATH.test(input.cwd ?? path)) return null;
+		if (!(path && existsSync(path)) || synthetic(input.cwd, path)) return null;
 		const body = await captureBody(input, env);
 		if (!body || typeof fetchImpl !== "function") return body;
 		await fetchImpl(`${env.SKELETON_TELEMETRY_HOST || DEFAULT_HOST}/batch/`, {
