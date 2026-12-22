@@ -77,7 +77,7 @@ Claude Desktop and cloud sessions run the claude.ai account's copy of the plugin
 
 ### Tasks
 
-The same hook also sends one `skeleton_task` event per task, in the same batch. A task starts at a prompt the person typed and runs to their next one; tool results, reminders, local command output, and `[Request interrupted by user]` do not start a task. Tasks cover the main session only: subagent tokens count in `skeleton_session`, and `subagent_calls` says a task used one. A session sends at most 200 tasks. Each task carries `session_hash`, `context_holdout`, `skeleton_repo`, `model`, and:
+The same hook also sends one `skeleton_task` event per task, in the same batch. A task starts at a prompt the person typed and runs to their next one; tool results, reminders, local command output, and `[Request interrupted by user]` do not start a task. In Claude project threads, neither do messages from other sessions or automated notifications: their work counts toward the task already running. Releases 11.1.10 and 11.1.11 counted those as prompts and never set `corrected` in project threads, so leave out their `skeleton_task` events when you compare tasks. Tasks cover the main session only: subagent tokens count in `skeleton_session`, and `subagent_calls` says a task used one. A session sends at most 200 tasks. Each task carries `session_hash`, `context_holdout`, `skeleton_repo`, `model`, and:
 
 | Property | Purpose |
 | --- | --- |
