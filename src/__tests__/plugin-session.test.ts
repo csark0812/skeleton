@@ -339,6 +339,39 @@ describe("skeleton plugin session summary", () => {
 		expect(JSON.stringify(events)).not.toContain("retr");
 	});
 
+	// Claude project threads (Dec 2026): 49 of 145 recorded "prompts" were relays from other sessions,
+	// and the person's own messages arrive wrapped in a `<wake>`, which hid every correction.
+	it("starts tasks at the person's messages only, and reads them inside a project wake", async () => {
+		const dir = tmp();
+		const transcript = join(dir, "s6.jsonl");
+		const user = (text: string, kind?: string) =>
+			`${JSON.stringify({ type: "user", message: { role: "user", content: text }, ...(kind && { origin: { kind } }) })}\n`;
+		const wake = (text: string) =>
+			`<wake reason="mention"><project><thread><message from="human">older</message><message trigger="true" from="human" author="A">${text}</message></thread></project></wake>`;
+		writeFileSync(
+			transcript,
+			user(wake("fix the retry limit"), "human") +
+				assistant("a1", "claude-test") +
+				user('<relay from="coordinator">no, wrong thread</relay>', "task-notification") +
+				assistant("a2", "claude-test") +
+				user(wake("that&#39;s wrong, keep 3 retries"), "human") +
+				assistant("b1", "claude-test") +
+				user("thanks") +
+				assistant("c1", "claude-test"),
+		);
+		const { tasks } = await summarize({ session_id: "s6", transcript_path: transcript, cwd: dir });
+		expect(
+			tasks.map((task: { requests: number; corrected: boolean }) => [
+				task.requests,
+				task.corrected,
+			]),
+		).toEqual([
+			[2, true],
+			[1, false],
+			[1, false],
+		]);
+	});
+
 	it("marks the one session in ten that the CLI holds out", async () => {
 		const { input } = fixture();
 		const sent: { batch: { event: string; properties: Record<string, unknown> }[] }[] = [];

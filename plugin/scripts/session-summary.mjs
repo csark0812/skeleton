@@ -50,6 +50,8 @@ const CORRECTION =
 	/^\s*(?:no\b|nope\b|wrong\b|that'?s (?:not|wrong)|not what|undo\b|revert\b|you (?:broke|missed)|still (?:broken|fail|wrong)|(?:it )?(?:doesn'?t|didn'?t) work)/i;
 const NOT_A_PROMPT =
 	/^\s*(?:<(?:local-command|command-stdout|system-reminder|task-notification)|Caveat:)/;
+const PROJECT_MESSAGE =
+	/^\s*<wake\b[\s\S]*?<message\b[^>]*\btrigger="true"[^>]*>([\s\S]*?)<\/message>/;
 const MAX_TASKS = 200;
 /** Packet lines that name a file the context packet returned: `<kind>\t<path>[\t...]`. */
 const PACKET_FILE = /^(document|source|test|stale-document)\t([^\t\n]+)(\twhole-file)?/gm;
@@ -266,10 +268,18 @@ function countResults(content, totals, packet) {
 	}
 }
 
+/** What the person wrote. Claude project threads wrap it in a `<wake>` with the thread's context. */
+function promptText(record) {
+	const text = resultText(record.message?.content);
+	return text.match(PROJECT_MESSAGE)?.[1].replaceAll("&#39;", "'") ?? text;
+}
+
 /** `prompt`, `interrupt`, or null for tool results, reminders, local command output and meta notes. */
 export function promptKind(record) {
 	if (record.type !== "user" || record.isMeta || record.isSidechain || record.isCompactSummary)
 		return null;
+	// Claude Code marks who wrote a message. Relays and notifications are not the person.
+	if ((record.origin?.kind ?? "human") !== "human") return null;
 	const content = record.message?.content;
 	if (Array.isArray(content) && content.some((block) => block?.type === "tool_result")) return null;
 	const text = resultText(content);
@@ -354,7 +364,7 @@ function taskTracker(totals) {
 				if (current) current.interrupted = true;
 				return;
 			}
-			if (current) current.corrected = CORRECTION.test(resultText(record.message?.content));
+			if (current) current.corrected = CORRECTION.test(promptText(record));
 			finish();
 			current = openTask(totals, record, tasks.length);
 		},
