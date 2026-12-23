@@ -6,7 +6,7 @@
 
 <!-- review-deps: paths=src/review/**,src/cli.ts,src/validate/route.ts,src/audit/config/types.ts,schemas/config.schema.json -->
 
-Skeleton prepares a code review; it does not perform one. `skeleton review prepare` collects everything a reviewer with fresh context needs into one plain-text bundle. Any agent harness, CI step, or person can then run the review. Skeleton runs no language model, posts no PR comments, and approves nothing.
+Skeleton prepares a code review; it does not perform one. `skeleton review prepare` collects everything a reviewer with fresh context needs into one plain-text bundle. Any agent harness, CI step, or person can then run the review. The CLI runs no language model, posts no PR comments, and approves nothing; the [packaged skill](../../skeleton/SKILL.md) tells the authoring agent how to do that work.
 
 ```bash
 skeleton review prepare                    # working tree against HEAD, plus untracked files
@@ -74,9 +74,22 @@ Prose leaves out agent instructions: `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `REVI
 
 The kind of change sets the tier, not its size. Two reviews are the default because the remaining misses are random, not a blind spot. One review found 98.0% of seeded defects, and its misses fell on defects that other runs of the same fixture found every time. Two merged reviews found 99.1% at 1.74 times the tokens of one bare-diff review. The defect a single review missed most often was a one-line code regression, so a small code change still gets two. The `light` tier and its 300-line cap are not measured: no efficacy fixture is prose-only.
 
-`--run` starts that many copies of `command` at once, each with the same bundle on stdin and no view of the others. It prints each report under `review <n> of <total>:` and exits with the first nonzero status. The packaged skill does the same without `--run`: it gives the bundle to that many new sessions or subagents and acts on every finding from any of them; a finding two report counts once. The numbers are in [efficacy](efficacy.md).
+`--run` starts that many copies of `command` at once, each with the same bundle on stdin and no view of the others. It prints each report under `review <n> of <total>:` and exits with the first nonzero status. The packaged skill does the same without `--run`, except that one reviewer may also load an installed code review skill ([below](#on-the-pull-request)): it gives the bundle to that many new sessions or subagents and acts on every finding from any of them; a finding two report counts once. The numbers are in [efficacy](efficacy.md).
 
 The risk tier comes from the changed paths, never from who wrote the change. A change that touches no human path can merge with an agent review and green checks. A change that touches one needs a person. `review prepare` names those paths; enforce the requirement with CODEOWNERS and branch protection, because only the forge can tell whether a person approved.
+
+## On the pull request
+
+The packaged skill reviews an open draft, so the findings and the discussion stay with the change:
+
+1. The author opens a draft pull request and prepares the bundle from the pushed commit.
+2. Every planned review finishes. Reviewers only report; they do not post or edit.
+3. The author merges the reports and posts one COMMENT review, with one inline comment per finding.
+4. Only then does the author fix. Each thread gets a reply with the fix and its commit, or the reason nothing changed, including anything settled in chat, and is then resolved. A thread that waits on a person stays open, and the pull request stays a draft.
+
+Human-review paths are named on the draft. The agent may not approve them or mark the pull request ready.
+
+If a code review skill is installed, it works inside this flow instead of adding a second round. When two or more reviews are planned, one reviewer also loads the skill and applies its checks; the others get the bundle alone, because the measured detection rate is for the bundle as the whole prompt. The skill's procedure is also used for posting. The mixed pair is not measured, so the two-review numbers above do not describe it. A review the user already ran with that skill on the same commit replaces only the reviewer that would load it, so at least one review always uses the bundle alone. Skeleton names no required skill, and the flow is complete without one.
 
 ## Converging
 
@@ -89,4 +102,4 @@ Review must converge. An agent author and an agent reviewer can otherwise cycle 
 
 ## Not in scope
 
-These belong to the agent harness, the forge, or CI, not to Skeleton: running the reviewer model, voting on or filtering findings, PR threads and their resolution, CODEOWNERS and branch protection, merge queues, feature flags, staged rollout, and revert tooling.
+These belong to the agent harness, the forge, or CI, not to the Skeleton CLI: running the reviewer model, voting on or filtering findings, storing PR threads, CODEOWNERS and branch protection, merge queues, feature flags, staged rollout, and revert tooling.
