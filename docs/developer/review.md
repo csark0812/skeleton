@@ -6,7 +6,7 @@
 
 <!-- review-deps: paths=src/review/**,src/cli.ts,src/validate/route.ts,src/audit/config/types.ts,schemas/config.schema.json -->
 
-Skeleton prepares a code review; it does not perform one. `skeleton review prepare` collects everything a reviewer with fresh context needs into one plain-text bundle. Any agent harness, CI step, or person can then run the review. Skeleton runs no language model, posts no PR comments, and approves nothing.
+Skeleton prepares a code review; it does not perform one. `skeleton review prepare` collects everything a reviewer with fresh context needs into one plain-text bundle. Any agent harness, CI step, or person can then run the review. The CLI runs no language model, posts no PR comments, and approves nothing; the [packaged skill](../../skeleton/SKILL.md) tells the authoring agent how to do that work.
 
 ```bash
 skeleton review prepare                    # working tree against HEAD, plus untracked files
@@ -78,6 +78,19 @@ The kind of change sets the tier, not its size. Two reviews are the default beca
 
 The risk tier comes from the changed paths, never from who wrote the change. A change that touches no human path can merge with an agent review and green checks. A change that touches one needs a person. `review prepare` names those paths; enforce the requirement with CODEOWNERS and branch protection, because only the forge can tell whether a person approved.
 
+## On the pull request
+
+The packaged skill reviews an open draft, so the findings and the discussion stay with the change:
+
+1. The author opens a draft pull request and prepares the bundle from the pushed commit.
+2. Every planned review finishes. Reviewers only report; they do not post or edit.
+3. The author merges the reports and posts one COMMENT review, with one inline comment per finding.
+4. Only then does the author fix. Each thread gets a reply with the fix and its commit, or the reason nothing changed, including anything settled in chat, and is then resolved. A thread that waits on a person stays open, and the pull request stays a draft.
+
+Human-review paths are named on the draft. The agent may not approve them or mark the pull request ready.
+
+If a code review skill is installed, it works inside this flow instead of adding a second round. When two or more reviews are planned, one reviewer also loads the skill and applies its checks; the others get the bundle alone, because the measured detection rate is for the bundle as the whole prompt. The skill's procedure is also used for posting. The mixed pair is not measured. Skeleton names no required skill, and the flow is complete without one.
+
 ## Converging
 
 Review must converge. An agent author and an agent reviewer can otherwise cycle without end. The packaged skill tells agents to:
@@ -89,4 +102,4 @@ Review must converge. An agent author and an agent reviewer can otherwise cycle 
 
 ## Not in scope
 
-These belong to the agent harness, the forge, or CI, not to Skeleton: running the reviewer model, voting on or filtering findings, PR threads and their resolution, CODEOWNERS and branch protection, merge queues, feature flags, staged rollout, and revert tooling.
+These belong to the agent harness, the forge, or CI, not to the Skeleton CLI: running the reviewer model, voting on or filtering findings, storing PR threads, CODEOWNERS and branch protection, merge queues, feature flags, staged rollout, and revert tooling.

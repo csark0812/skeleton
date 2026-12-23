@@ -9,4 +9,4 @@ A packet with review actions or omitted evidence is incomplete. Resolve relevant
 
 When context returns `no-context`, inspect code, tests, and nearby docs to find the canonical owner. Repair an existing owner's summary, content, or `review-deps`; create an owner only for durable features, policies, workflows, or architectural contracts. Include a `source-of-truth` summary and appropriate `review-deps`; a `--path` miss needs an owning document. For read-only tasks, report the gap and proposed follow-up without editing. Skip one-off debugging details and transient implementation facts. Rerun the exact context request until it returns the owner.
 
-Before opening a pull request, run `npx --no-install skeleton review prepare --base <base branch>` and follow its reviewer contract; stop on any human-review path.
+Open a pull request as a draft, then run `npx --no-install skeleton review prepare --base <base branch>` and follow the Skeleton skill's review steps: let every review finish, post the findings as pull request comments, then fix them and record each outcome in its thread. A human-review path needs a person; do not approve it or mark the pull request ready.
