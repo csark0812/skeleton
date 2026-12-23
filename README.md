@@ -12,7 +12,7 @@ Skeleton is an SSOT linter for that layer. Define the contract once; Skeleton ch
 
 Think ESLint — for the docs and skills your agents rely on. Primary CLI from `src/cli.ts`: `audit`, `validate`, `route`, `context`, `review`, `catalog`, `init`, and `build-plugin`. Commands dispatch through that entry file.
 
-Skeleton is **not** a runtime agent harness. It doesn't execute tools, enforce permissions, manage memory, run a reviewer model, post or resolve PR comments, or replace CODEOWNERS, branch protection, merge queues, or rollout tooling. It checks whether the repo around those systems still holds together.
+Skeleton is **not** a runtime agent harness. The CLI doesn't execute tools, enforce permissions, manage memory, run a reviewer model, post or resolve PR comments (the packaged skill tells your agent how to do that), or replace CODEOWNERS, branch protection, merge queues, or rollout tooling. It checks whether the repo around those systems still holds together.
 
 ## Why this matters
 

@@ -58,7 +58,7 @@ Consumer prevention also requires `review-deps` for active implementation claims
 
 `audit --json` emits the schema in `schemas/result.schema.json`. `validate changed` remains plain text.
 
-## Review before a PR
+## Review a pull request
 
 `review prepare` stdout is the whole reviewer prompt: contract, human-review paths, documents to re-read and update, commit messages as stated intent (with `--base`), matching `REVIEW.md` guides, `AGENTS.md` without its agent context guide, and the diff, which lists lockfiles and generated files by name instead of including them. Configure it in `skeleton.toml`:
 

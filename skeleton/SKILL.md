@@ -33,7 +33,7 @@ Open the pull request as a draft first, then review it there. Do this for every 
 6. **Record and resolve.** Keep the whole discussion in the finding's thread: after the fix is pushed, reply with what changed and the commit, or with the reason nothing changed. When a finding is disputed, or the user settles it in chat, write the argument and the decision in the thread too. Reply first, then resolve. Resolve only threads you opened in this flow; leave open anything that waits on a person.
 7. **Repeat.** Run at most three review cycles. After the first, run `review prepare --base <last reviewed commit>` and start the number it prints for that new diff; do not reuse the earlier number, and never start fewer because a change looks small. Do not re-report resolved findings. After three cycles, stop and ask the user to re-evaluate the approach. Keep the pull request a draft while a thread is open.
 
-These steps cover posting, replying, and resolving on a pull request you opened. On someone else's, post the comments and stop before step 5 unless the user asked for fixes. If the user says not to post, or there is no pull request to use (no forge access, or they asked for a local review), do the same review and give the findings and their outcomes in your reply instead. Do not open a pull request only to review.
+These steps cover posting, replying, and resolving on a pull request you opened. On someone else's, unless the user asked for fixes, change nothing on the branch: skip the draft, document updates, and pushes in step 1, post stale documents as findings, and stop after step 4. If the user says not to post, or there is no pull request to use (no forge access, or they asked for a local review), do the same review and give the findings and their outcomes in your reply instead. Do not open a pull request only to review.
 
 ### With an installed code review skill
 
@@ -41,7 +41,7 @@ Skeleton supplies the evidence, the reviewer count, and this order. A code revie
 
 - **Reviewing.** When `<n>` is 2 or more and you start the reviewers yourself, tell exactly one of them, after the bundle, to also load that skill and apply its checks. The bundle's report format wins, and that reviewer skips the skill's steps for posting, fixing, or starting more reviewers. The others get the bundle alone.
 - **Posting and threads.** Follow the skill's procedure for anchoring and publishing comments, and an installed skill for addressing review threads in step 6. Steps 4 to 6 still decide what gets posted, when fixes start, and what gets resolved.
-- **When the user runs that skill themselves** on the same commit, count its review as one of the `<n>` and start only the rest.
+- **When the user runs that skill themselves** on the same commit, its review takes the place of the reviewer that would load the skill. Still start the others; at least one review always uses the bundle alone.
 
 Without such a skill, the steps are complete as written.
 
