@@ -15,6 +15,7 @@ import { dirname, join, sep } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { editsWithShell } from "./shell-edits.mjs";
 
 const DEFAULT_KEY = "phc_BSMicLC6je6vkuZdcNyTEm9ZkSJ8KsdDXLtFW8bfcsDJ"; // gitleaks:allow
 const DEFAULT_HOST = "https://us.i.posthog.com";
@@ -137,6 +138,9 @@ function packetState() {
 		wholeFiles: new Set(),
 		counted: new Set(),
 		seen: false,
+		tools: new Set(),
+		repos: new Set(),
+		cwd: "",
 	};
 }
 
@@ -182,7 +186,6 @@ function countSegment(segment, totals, packet) {
 	const files = namedFiles(words, packet);
 	if (files.length === 0) return;
 	if (IN_PLACE_EDIT.test(segment)) {
-		totals.editCalls += 1;
 		for (const file of files) forgetFile(file, packet);
 	} else if (SHELL_READERS.has(words[0])) {
 		for (const file of files) countReread(file, totals, packet);
@@ -213,6 +216,10 @@ function countBash(block, totals, packet) {
 	totals.commitCalls += Number(GIT_COMMIT.test(command));
 	totals.reverts += Number(REVERT.test(command));
 	totals.searches += Number(SHELL_SEARCH.test(command));
+	if (editsWithShell(command, packet.cwd, packet.repos)) {
+		totals.editCalls += 1;
+		totals.shellEditCalls += 1;
+	}
 	if (CHECK_COMMAND.test(command) && block.id) packet.checks.add(block.id);
 	if (context && block.id) packet.pending.add(block.id);
 	else if (packet.seen) {
@@ -292,6 +299,7 @@ const TASK_COUNTERS = [
 	"requests",
 	"toolCalls",
 	"editCalls",
+	"shellEditCalls",
 	"searches",
 	"skeletonContextCalls",
 	"contextFiles",
@@ -380,7 +388,13 @@ function taskTracker(totals) {
 
 function countAssistant(record, totals, state) {
 	countUsage(record, totals, state.seen);
-	for (const block of toolUses(record.message?.content)) countTool(block, totals, state.packet);
+	state.packet.cwd = record.cwd ?? "";
+	for (const block of toolUses(record.message?.content)) {
+		// Transcripts can repeat a tool call in several records.
+		if (block.id && state.packet.tools.has(block.id)) continue;
+		state.packet.tools.add(block.id);
+		countTool(block, totals, state.packet);
+	}
 }
 
 async function tally(path, totals, tracker = null) {
@@ -461,6 +475,7 @@ export async function summarize(input) {
 		skeletonContextCalls: 0,
 		toolCalls: 0,
 		editCalls: 0,
+		shellEditCalls: 0,
 		commitCalls: 0,
 		contextFiles: 0,
 		contextRereads: 0,
@@ -568,6 +583,7 @@ export function sessionEvent(input, summary, env = process.env) {
 			skeleton_context_calls: summary.skeletonContextCalls,
 			tool_calls: summary.toolCalls,
 			edit_calls: summary.editCalls,
+			shell_edit_calls: summary.shellEditCalls,
 			commit_calls: summary.commitCalls,
 			context_files: summary.contextFiles,
 			context_rereads: summary.contextRereads,
