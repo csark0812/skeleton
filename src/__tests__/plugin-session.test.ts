@@ -390,6 +390,7 @@ describe("skeleton plugin session summary", () => {
 			"jq . a.json > a.tmp && mv a.tmp a.json && sed -i 's/a/b/' a.json",
 			"git clone -q https://x.test/r.git /tmp/clone && cd /tmp/clone && sed -i 's/a/b/' src/a.ts",
 			"cd /tmp/wt && git status && echo x > src/a.ts",
+			"python3 - <<'E'\nopen('src/a.ts', 'w').write('')\nE\ncd /tmp/pad && ls",
 		];
 		const others = [
 			"bun test > /tmp/out.log 2>&1",

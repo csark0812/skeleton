@@ -110,6 +110,6 @@ export function editsWithShell(command, cwd, repos) {
 	)
 		return true;
 	if (!RUNS_SCRIPT.test(command)) return false;
-	const { dir } = list.at(-1);
+	const { dir } = list.find(({ text }) => RUNS_SCRIPT.test(text)) ?? list.at(-1);
 	return scriptTargets(command, values).some((path) => edits(path, dir, list));
 }
