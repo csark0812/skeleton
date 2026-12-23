@@ -386,6 +386,10 @@ describe("skeleton plugin session summary", () => {
 			"python3 -c \"import pathlib; pathlib.Path('a').write_text('x')\"",
 			"cat > /tmp/fix.mjs <<'E'\nimport { writeFileSync } from 'node:fs';\nwriteFileSync('src/a.ts', '');\nE\nnode /tmp/fix.mjs",
 			"git apply fix.patch",
+			"for f in src/a.ts src/b.ts; do sed -i 's/a/b/' \"$f\"; done",
+			"jq . a.json > a.tmp && mv a.tmp a.json && sed -i 's/a/b/' a.json",
+			"git clone -q https://x.test/r.git /tmp/clone && cd /tmp/clone && sed -i 's/a/b/' src/a.ts",
+			"cd /tmp/wt && git status && echo x > src/a.ts",
 		];
 		const others = [
 			"bun test > /tmp/out.log 2>&1",
@@ -401,6 +405,13 @@ describe("skeleton plugin session summary", () => {
 			"python3 - <<'E'\nprint(open('src/a.ts').read())\nE",
 			"python3 -c \"open('/tmp/x','w').write('')\"",
 			"sed -i 's/a/b/' /tmp/scratch.txt",
+			"S=/private/tmp/pad; cat > $S/body.md <<'E'\nx\nE",
+			'D=$(mktemp -d) && echo x > "$D/a.ts"',
+			"cd /tmp/pad && echo x > src/a.ts",
+			"python3 - <<'E'\np = '/tmp/x.json'\nopen(p, 'w').write('')\nE",
+			"cat > src/probe.test.ts <<'E'\nx\nE\nbun test src/probe.test.ts; rm src/probe.test.ts",
+			"sed -i 's/a/b/' src/a.ts && bun test; git checkout -- src/a.ts",
+			"cp src/a.ts /tmp/a.bak; sed -i 's/a/b/' src/a.ts; bun test; cp /tmp/a.bak src/a.ts",
 		];
 		const editsIn = async (command: string) => {
 			const transcript = join(dir, "s7.jsonl");

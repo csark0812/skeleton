@@ -15,6 +15,7 @@ import { dirname, join, sep } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { editsWithShell } from "./shell-edits.mjs";
 
 const DEFAULT_KEY = "phc_BSMicLC6je6vkuZdcNyTEm9ZkSJ8KsdDXLtFW8bfcsDJ"; // gitleaks:allow
 const DEFAULT_HOST = "https://us.i.posthog.com";
@@ -40,20 +41,6 @@ const SHELL_READERS = new Set([
 	"grep",
 	"ag",
 ]);
-/** Agents often edit with Bash instead of the `Edit` tool. These are the shapes seen in real sessions. */
-const SED_IN_PLACE = /^(?:sed|perl)\b.*\s(?:-[nErszpelaw0]*i|--in-place)/;
-const GIT_APPLY = /^git\s+apply\b(?!.*--(?:check|stat))/;
-const TEE_TARGET = /^tee\s+(?:-a\s+)?(\S+)/;
-/** A quoted string, or a stdout redirect with its target in group 1. Quotes hide `>` in text. */
-const QUOTE_OR_REDIRECT =
-	/(?<![-=<\d])>{1,2}\s*("[^"\n]*"|'[^'\n]*'|[^\s;&|<>()]+)|"(?:\\.|[^"\\])*"|'[^']*'/g;
-const HEREDOC = /(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n\s*\3(?=\s|$)/g;
-/** Not the work: devices, logs, temp files, and targets that only a variable names. */
-const NOT_WORK =
-	/^["']?(?:\$|\/dev\/)|(?:^|[\s"'])(?:\/private)?\/(?:tmp|var\/folders)\/|\.log["']?$/;
-const RUNS_SCRIPT = /(?:^|[\s;&|(])(?:python3?|node|bun|deno|ruby)\s/;
-const SCRIPT_WRITES =
-	/\bopen\((?!\s*['"](?:\/private)?\/tmp\/)[^)\n]*,\s*['"][wa]|\.write_(?:text|bytes)\(|\bwriteFile(?:Sync)?\(|\bBun\.write\(/;
 const IN_PLACE_EDIT = /^(?:sed|perl)\b.*\s-[a-zA-Z]*i/;
 /** Test, lint and typecheck runs: their exit status is the closest per-task accuracy signal. */
 const CHECK_COMMAND =
@@ -152,6 +139,8 @@ function packetState() {
 		counted: new Set(),
 		seen: false,
 		tools: new Set(),
+		repos: new Set(),
+		cwd: "",
 	};
 }
 
@@ -192,29 +181,6 @@ function namedFiles(words, packet) {
 		.filter(Boolean);
 }
 
-function redirectsToWork(shell) {
-	for (const [, target] of shell.matchAll(QUOTE_OR_REDIRECT))
-		if (target && !NOT_WORK.test(target)) return true;
-	return false;
-}
-
-function segmentEdits(segment) {
-	const tee = segment.match(TEE_TARGET)?.[1];
-	if (tee) return !NOT_WORK.test(tee);
-	return GIT_APPLY.test(segment) || (SED_IN_PLACE.test(segment) && !NOT_WORK.test(segment));
-}
-
-/** Whether a Bash command writes a file of the work: in-place edits, redirects, and scripts that write. */
-function editsWithShell(command) {
-	if (RUNS_SCRIPT.test(command) && SCRIPT_WRITES.test(command)) return true;
-	const shell = command.replace(HEREDOC, "$1");
-	if (redirectsToWork(shell)) return true;
-	return shell
-		.replace(QUOTE_OR_REDIRECT, '""')
-		.split(/&&|\|\||[;|\n]/)
-		.some((segment) => segmentEdits(segment.trim()));
-}
-
 function countSegment(segment, totals, packet) {
 	const words = segment.split(/\s+/);
 	const files = namedFiles(words, packet);
@@ -250,7 +216,7 @@ function countBash(block, totals, packet) {
 	totals.commitCalls += Number(GIT_COMMIT.test(command));
 	totals.reverts += Number(REVERT.test(command));
 	totals.searches += Number(SHELL_SEARCH.test(command));
-	if (editsWithShell(command)) {
+	if (editsWithShell(command, packet.cwd, packet.repos)) {
 		totals.editCalls += 1;
 		totals.shellEditCalls += 1;
 	}
@@ -422,6 +388,7 @@ function taskTracker(totals) {
 
 function countAssistant(record, totals, state) {
 	countUsage(record, totals, state.seen);
+	state.packet.cwd = record.cwd ?? "";
 	for (const block of toolUses(record.message?.content)) {
 		// Transcripts can repeat a tool call in several records.
 		if (block.id && state.packet.tools.has(block.id)) continue;
