@@ -372,6 +372,59 @@ describe("skeleton plugin session summary", () => {
 		]);
 	});
 
+	// Dec 2026: 24 of 25 real tasks that committed without an Edit call had written files with Bash.
+	it("counts files written with Bash as edits, not log output or searches", async () => {
+		const dir = tmp();
+		const edits = [
+			"sed -i 's/a/b/' src/a.ts",
+			"sed -i '' -e 's/a/b/' src/a.ts",
+			"cd app && perl -pi -e 's/a/b/' src/a.ts",
+			"cat > src/a.ts <<'EOF'\nconst a = 1;\nEOF",
+			'echo "x" >> "docs/my notes.md"',
+			"printf x | tee -a src/a.ts",
+			"python3 - <<'E'\np='src/a.ts'\ns=open(p).read()\nopen(p,'w').write(s)\nE",
+			"python3 -c \"import pathlib; pathlib.Path('a').write_text('x')\"",
+			"cat > /tmp/fix.mjs <<'E'\nimport { writeFileSync } from 'node:fs';\nwriteFileSync('src/a.ts', '');\nE\nnode /tmp/fix.mjs",
+			"git apply fix.patch",
+		];
+		const others = [
+			"bun test > /tmp/out.log 2>&1",
+			"bun test 2>/dev/null >/dev/null",
+			"npm run build > build.log",
+			"sed -n '1,20p' src/a.ts",
+			"rg -i 'a > b' src",
+			"awk '$1 > 5' data.csv",
+			'git commit -m "map a -> b > c"',
+			"git apply --check fix.patch",
+			"cat > \"$OUT\" <<'E'\nx > src/a.ts\nE",
+			"cat > /tmp/note.md <<'E'\nopen(p,'w') and a > src/b.ts\nE",
+			"python3 - <<'E'\nprint(open('src/a.ts').read())\nE",
+			"python3 -c \"open('/tmp/x','w').write('')\"",
+			"sed -i 's/a/b/' /tmp/scratch.txt",
+		];
+		const editsIn = async (command: string) => {
+			const transcript = join(dir, "s7.jsonl");
+			writeFileSync(transcript, assistant("a1", "claude-test", bash(command)));
+			const summary = await summarize({ session_id: "s7", transcript_path: transcript, cwd: dir });
+			return [command, summary.editCalls, summary.shellEditCalls];
+		};
+		for (const command of edits) expect(await editsIn(command)).toEqual([command, 1, 1]);
+		for (const command of others) expect(await editsIn(command)).toEqual([command, 0, 0]);
+	});
+
+	it("counts a tool call once when the transcript repeats it", async () => {
+		const transcript = join(tmp(), "s8.jsonl");
+		const edit = { type: "tool_use", id: "e1", name: "Edit", input: { file_path: "/w/a.ts" } };
+		writeFileSync(
+			transcript,
+			assistant("a1", "claude-test", [edit]) + assistant("a1", "claude-test", [edit]),
+		);
+		expect(await summarize({ session_id: "s8", transcript_path: transcript })).toMatchObject({
+			toolCalls: 1,
+			editCalls: 1,
+		});
+	});
+
 	it("marks the one session in ten that the CLI holds out", async () => {
 		const { input } = fixture();
 		const sent: { batch: { event: string; properties: Record<string, unknown> }[] }[] = [];
