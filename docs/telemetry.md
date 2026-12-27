@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/telemetry.ts,plugin/scripts/session-summary.mjs,plugin/hooks/hooks.json -->
+<!-- review-deps: paths=src/telemetry.ts,plugin/scripts/session-summary.mjs,plugin/scripts/context-reminder.mjs,plugin/hooks/hooks.json -->
 
 Skeleton sends one anonymous event per command to PostHog. Telemetry is on by default. It never sends file paths, file names, document text, repository names, git remotes, branch names, user names, or flag values.
 
@@ -70,6 +70,16 @@ The hook runs from wherever Claude Code keeps the plugin, including paths with s
 | `session_hash`, `end_reason`, `tool_version` | The same hash as `skeleton_command`, why the session ended, and the plugin commit (Claude Desktop's synced copies, whose folder names no commit, send the release version stamped in `plugin/release.json`) |
 
 The hook reads the session transcript on the machine and sends counts only. It matches packet paths against later reads on the machine and sends only the counts: no prompts, replies, commands, paths, file names, or repository names. The same switches turn it off as for the CLI. It runs every session, also in repositories without Skeleton, because those sessions are the comparison group. It sends nothing for sessions in the system temp folder outside a Skeleton repository, or in benchmark workspaces: scripts and test suites start those, not people. It uses Node built-ins only, so it needs no install step.
+
+### Context reminder
+
+The plugin also has a `PreToolUse` hook on `Bash`, `Grep`, and `Glob` (`plugin/scripts/context-reminder.mjs`). When a session first searches the code of a Skeleton repository without having run `skeleton context`, it adds one short reminder to run it. The search still runs, and the hook takes no permission decision. It sends nothing.
+
+- **Once per session.** It keeps an empty marker file, named by `session_hash`, in `skeleton-context-reminder/` in the system temp folder. If it cannot write the marker, it says nothing. A session resumed after the temp folder was cleared can be reminded again.
+- **What counts as a search.** `Grep`, `Glob`, and the Bash commands `rg`, `grep`, `ag`, `find`, and `git grep`, when they read files in the repository. Filtering piped output, such as `kubectl logs … | grep error`, does not count, and neither does reading a file with `cat` or `sed`. This reads command text, so it is an estimate.
+- **Who gets none.** Sessions in the [context holdout](#context-holdout), subagents, sessions that already ran `skeleton context` or `skeleton review` while the hook was installed, and checkouts without `node_modules/.bin/skeleton`, where the command would fail.
+
+Sessions with the reminder are not comparable with earlier ones. To see whether it raises context use, compare `skeleton_context_calls` before and after the `tool_version` that added it, outside the holdout.
 
 ### Which copy sends
 
