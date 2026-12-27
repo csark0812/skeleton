@@ -414,17 +414,22 @@ async function tally(path, totals, tracker = null) {
 	tracker?.finish();
 }
 
-/** Whether `cwd` is inside a repository with a `skeleton.toml`, looking up to the git root. */
-export function inSkeletonRepo(cwd) {
-	let dir = cwd;
+/** The folder with the `skeleton.toml` that covers `path`, looking up to the git root, or null. */
+export function skeletonRoot(path) {
+	let dir = path;
 	for (let depth = 0; dir && depth < 12; depth += 1) {
-		if (existsSync(join(dir, "skeleton.toml"))) return true;
-		if (existsSync(join(dir, ".git"))) return false;
+		if (existsSync(join(dir, "skeleton.toml"))) return dir;
+		if (existsSync(join(dir, ".git"))) return null;
 		const parent = dirname(dir);
-		if (parent === dir) return false;
+		if (parent === dir) return null;
 		dir = parent;
 	}
-	return false;
+	return null;
+}
+
+/** Whether `cwd` is inside a repository with a `skeleton.toml`. */
+export function inSkeletonRepo(cwd) {
+	return skeletonRoot(cwd) !== null;
 }
 
 function realPath(path) {
@@ -534,7 +539,7 @@ function installId(env) {
 	}
 }
 
-const hashSession = (id) => createHash("sha256").update(id).digest("hex").slice(0, 16);
+export const hashSession = (id) => createHash("sha256").update(id).digest("hex").slice(0, 16);
 
 /** The CLI's context holdout (src/telemetry.ts `contextHoldout`): one session in ten, by session hash. */
 export function contextHoldout(sessionHash, env = process.env) {

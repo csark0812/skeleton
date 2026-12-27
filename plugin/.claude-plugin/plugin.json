@@ -1,6 +1,6 @@
 {
 	"name": "skeleton",
-	"description": "Skeleton session telemetry: one anonymous skeleton_session event per Claude Code session with token totals and Skeleton CLI use, for the Skeleton efficacy study.",
+	"description": "Skeleton session telemetry: one anonymous skeleton_session event per Claude Code session with token totals and Skeleton CLI use, for the Skeleton efficacy study. Also reminds a session once, when it searches a Skeleton repository without having run skeleton context.",
 	"author": {
 		"name": "csark0812"
 	},
