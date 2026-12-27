@@ -110,6 +110,9 @@ describe("context reminder hook", () => {
 		"echo 'please rg this'",
 		"bun test src",
 		"git commit -m 'x; grep y'",
+		"find ~/gone -name '*.log'",
+		"rg foo /gone/app.log",
+		'F=$(ls /gone/*.txt | head -1); rg foo "$F"',
 	])
 		it(`does not count: ${command}`, () => {
 			const { run, bash } = world();

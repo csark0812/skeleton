@@ -6,11 +6,11 @@
  *
  * Why: AGENTS.md already says to run context first, and agents follow it for a self-contained coding
  * request. In real sessions they often start from a file they can name, grep it, and never come back
- * (16 of 36 used context, 2026-12-17 to 27). Held-out sessions get no reminder: they are the control.
+ * (16 of 36 that searched code used context, 2026-12-17 to 27). Held-out sessions get no reminder: they are the control.
  *
  * It sends nothing. Runs from the plugin cache, so it uses Node built-ins only.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import process from "node:process";
@@ -72,23 +72,35 @@ function plainSearch([name, ...args], dir) {
 	return { name: args.shift() === "grep" ? "rg" : "", args, from };
 }
 
-/** The existing paths a search names. The first bare argument of `rg` and `grep` is the pattern. */
-function namedPaths({ name, args, from }) {
-	const paths = args.filter((arg) => arg && !arg.startsWith("-"));
-	if (name !== "find" && !args.some((arg) => PATTERN_FLAG.test(arg))) paths.shift();
-	return paths
-		.map((path) => locate(path.replace(/[^/]*[*?[{].*$/s, "") || ".", from))
-		.filter((path) => existsSync(path));
+/** The paths a search names, as written. The first bare argument of `rg` and `grep` is the pattern. */
+function writtenPaths({ name, args }) {
+	const isPath = (arg) => arg && !arg.startsWith("-");
+	if (name === "find") {
+		const tests = args.findIndex((arg) => !isPath(arg));
+		return tests < 0 ? args : args.slice(0, tests);
+	}
+	const paths = args.filter(isPath);
+	if (!args.some((arg) => PATTERN_FLAG.test(arg))) paths.shift();
+	return paths;
+}
+
+/** Whether a search that names no existing path reads the folder it runs in. */
+function readsFolder({ name, args }, written) {
+	// A missing `/…`, `~…` or unknown `$…` path was meant for somewhere else.
+	if (written.some((path) => /^[/~$]/.test(path))) return false;
+	return name !== "grep" || args.some((arg) => RECURSIVE.test(arg));
 }
 
 /** The files and folders a search command reads. Empty for other commands and for piped input. */
 function searched({ words, piped }, dir) {
 	const search = plainSearch(words, dir);
 	if (!SEARCHES.has(search.name)) return [];
-	const named = namedPaths(search);
-	if (named.length > 0) return named;
-	const readsFolder = search.name !== "grep" || search.args.some((arg) => RECURSIVE.test(arg));
-	return readsFolder && !piped ? [search.from] : [];
+	const written = writtenPaths(search);
+	const existing = written
+		.map((path) => locate(path.replace(/[^/]*[*?[{].*$/s, "") || ".", search.from))
+		.filter((path) => existsSync(path));
+	if (existing.length > 0) return existing;
+	return !piped && readsFolder(search, written) ? [search.from] : [];
 }
 
 /** What a Bash command does that matters here: `skeleton`, or the paths it searches. */
@@ -150,13 +162,16 @@ function reminder(input, env = process.env) {
 	return { hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: REMINDER } };
 }
 
-function main() {
+async function main() {
 	try {
-		const output = reminder(JSON.parse(readFileSync(0, "utf8")));
+		// Not `readFileSync(0)`: it throws EAGAIN when stdin is a non-blocking pipe that is still empty.
+		let text = "";
+		for await (const chunk of process.stdin.setEncoding("utf8")) text += chunk;
+		const output = reminder(JSON.parse(text));
 		if (output) process.stdout.write(JSON.stringify(output));
 	} catch {
 		// A reminder is never worth an error in the session.
 	}
 }
 
-if (invokedDirectly(process.argv[1], import.meta.url)) main();
+if (invokedDirectly(process.argv[1], import.meta.url)) await main();
