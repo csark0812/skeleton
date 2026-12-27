@@ -11,8 +11,8 @@
  * It sends nothing. Runs from the plugin cache, so it uses Node built-ins only.
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import process from "node:process";
 import {
 	contextHoldout,
@@ -21,114 +21,37 @@ import {
 	skeletonRoot,
 	telemetryOn,
 } from "./session-summary.mjs";
+import { searchedPaths } from "./shell-searches.mjs";
 
 /** Facts, not orders: Claude Code's docs say imperative hook text can look like a prompt injection. */
 const REMINDER =
-	"This repository has Skeleton, and this session is searching its code without having run it. " +
+	"This repository has Skeleton, and this session is searching its code without having run `skeleton context`. " +
 	'`npx --no-install skeleton context "<topic>"` returns the document, source and tests that own a topic in one call, ' +
 	"including when a file to start from is already known. " +
 	"It does not help with logs, operations, or a review that follows a Skeleton review bundle. " +
 	"This note appears once per session.";
 
-const HEREDOC = /(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n\s*\3(?=\s|$)/g;
-/** An operator, or a word made of quoted and bare pieces. */
-const TOKEN = /(&&|\|\|?|[;&\n()])|((?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|()"'\\])+)/g;
-const PIECE = /"((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)/g;
-const LEADING = /^(?:do|then|else|time|!|\{|\w+=.*)$/s;
-const RUNNERS = new Set(["npx", "bunx", "bun", "node", "npm", "pnpm", "yarn", "skeleton"]);
-const SKELETON_CLI = /(?:^|\/)(?:skeleton(?:\.ts)?|src\/cli\.ts)$/;
-const SEARCHES = new Set(["rg", "grep", "ag", "find"]);
-const RECURSIVE = /^(?:-[a-zA-Z]*[rR][a-zA-Z]*|--(?:dereference-)?recursive)$/;
-const PATTERN_FLAG = /^(?:-[a-zA-Z]*[ef]|--(?:regexp|file)(?:=.*)?|--files)$/;
-
-const unquote = (word) =>
-	word.replace(PIECE, (_, ...pieces) => pieces.slice(0, 3).find((piece) => piece !== undefined));
-
-/** The commands of a shell line in order: their words, and whether they read from a pipe. */
-function commands(line) {
-	const list = [{ words: [], piped: false }];
-	for (const [, operator, word] of line.replace(HEREDOC, "$1").matchAll(TOKEN)) {
-		if (operator) list.push({ words: [], piped: operator === "|" });
-		else if (list.at(-1).words.length || !LEADING.test(word)) list.at(-1).words.push(unquote(word));
-		else if (word.includes("=")) list.at(-1).assigns = [...(list.at(-1).assigns ?? []), word];
-	}
-	return list;
-}
-
-function locate(path, dir) {
-	return resolve(dir, path.replace(/^~(?=\/|$)/, homedir()));
-}
-
-function runsSkeleton(words) {
-	if (!RUNNERS.has(basename(words[0] ?? ""))) return false;
-	const cli = words.findIndex((word) => SKELETON_CLI.test(word));
-	return cli >= 0 && ["context", "review"].includes(words[cli + 1]);
-}
-
-/** `git grep` and `git -C <dir> grep` as the plain search they are, with the folder they run in. */
-function plainSearch([name, ...args], dir) {
-	if (name !== "git") return { name, args, from: dir };
-	const from = args[0] === "-C" ? locate(args.splice(0, 2)[1] ?? "", dir) : dir;
-	return { name: args.shift() === "grep" ? "rg" : "", args, from };
-}
-
-/** The paths a search names, as written. The first bare argument of `rg` and `grep` is the pattern. */
-function writtenPaths({ name, args }) {
-	const isPath = (arg) => arg && !arg.startsWith("-");
-	if (name === "find") {
-		const tests = args.findIndex((arg) => !isPath(arg));
-		return tests < 0 ? args : args.slice(0, tests);
-	}
-	const paths = args.filter(isPath);
-	if (!args.some((arg) => PATTERN_FLAG.test(arg))) paths.shift();
-	return paths;
-}
-
-/** Whether a search that names no existing path reads the folder it runs in. */
-function readsFolder({ name, args }, written) {
-	// A missing `/…`, `~…` or unknown `$…` path was meant for somewhere else.
-	if (written.some((path) => /^[/~$]/.test(path))) return false;
-	return name !== "grep" || args.some((arg) => RECURSIVE.test(arg));
-}
-
-/** The files and folders a search command reads. Empty for other commands and for piped input. */
-function searched({ words, piped }, dir) {
-	const search = plainSearch(words, dir);
-	if (!SEARCHES.has(search.name)) return [];
-	const written = writtenPaths(search);
-	const existing = written
-		.map((path) => locate(path.replace(/[^/]*[*?[{].*$/s, "") || ".", search.from))
-		.filter((path) => existsSync(path));
-	if (existing.length > 0) return existing;
-	return !piped && readsFolder(search, written) ? [search.from] : [];
-}
-
-/** What a Bash command does that matters here: `skeleton`, or the paths it searches. */
-function readBash(line, cwd) {
-	const values = new Map();
-	const expand = (text) =>
-		text.replace(/\$\{?(\w+)\}?/g, (all, name) => values.get(name) ?? process.env[name] ?? all);
-	const paths = [];
-	let dir = cwd;
-	for (const command of commands(line)) {
-		for (const assign of command.assigns ?? []) {
-			const at = assign.indexOf("=");
-			values.set(assign.slice(0, at), expand(unquote(assign.slice(at + 1))));
-		}
-		const words = command.words.map(expand);
-		if (runsSkeleton(words)) return { skeleton: true, paths: [] };
-		if (words[0] === "cd" && words[1]) dir = locate(words[1], dir);
-		else paths.push(...searched({ ...command, words }, dir));
-	}
-	return { skeleton: false, paths };
-}
+/**
+ * `skeleton context` or `skeleton review` anywhere in a command, however it is wrapped. Text that only
+ * mentions one also matches; staying quiet is the cheaper mistake.
+ */
+const RUNS_SKELETON =
+	/(?:^|[\s;&|(/"'`])(?:skeleton(?:\.ts|@[\w.-]+)?|src\/cli\.ts)\s+(?:context|review)\b/;
 
 function readCall({ tool_name: tool, tool_input: args, cwd }) {
-	if (tool === "Bash") return readBash(String(args?.command ?? ""), cwd);
+	if (tool === "Bash") {
+		const command = String(args?.command ?? "");
+		const skeleton = RUNS_SKELETON.test(command.replace(/\\\r?\n/g, " "));
+		return { skeleton, paths: skeleton ? [] : searchedPaths(command, cwd) };
+	}
 	if (tool !== "Grep" && tool !== "Glob") return { skeleton: false, paths: [] };
-	const path = locate(String(args?.path ?? "."), cwd);
+	const path = resolve(cwd, String(args?.path ?? "."));
 	return { skeleton: false, paths: existsSync(path) ? [path] : [] };
 }
+
+/** One folder per user: on a shared temp folder, nobody else could write to the first user's. */
+const markerFolder = () =>
+	join(tmpdir(), `skeleton-context-reminder-${process.getuid?.() ?? "user"}`);
 
 /** Whether `path` is in a Skeleton repository whose checkout can run the suggested command. */
 function canRunContext(path) {
@@ -152,7 +75,7 @@ function reminder(input, env = process.env) {
 	// Subagents get their own brief, and a review bundle tells its reviewers not to run context.
 	if (!(input?.session_id && input.cwd) || input.agent_id) return null;
 	const session = hashSession(String(input.session_id));
-	const marker = join(tmpdir(), "skeleton-context-reminder", session);
+	const marker = join(markerFolder(), session);
 	if (existsSync(marker)) return null;
 	const { skeleton, paths } = readCall(input);
 	if (skeleton) claim(marker);

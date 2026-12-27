@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/telemetry.ts,plugin/scripts/session-summary.mjs,plugin/scripts/context-reminder.mjs,plugin/hooks/hooks.json -->
+<!-- review-deps: paths=src/telemetry.ts,plugin/scripts/session-summary.mjs,plugin/scripts/context-reminder.mjs,plugin/scripts/shell-searches.mjs,plugin/hooks/hooks.json -->
 
 Skeleton sends one anonymous event per command to PostHog. Telemetry is on by default. It never sends file paths, file names, document text, repository names, git remotes, branch names, user names, or flag values.
 
@@ -75,11 +75,11 @@ The hook reads the session transcript on the machine and sends counts only. It m
 
 The plugin also has a `PreToolUse` hook on `Bash`, `Grep`, and `Glob` (`plugin/scripts/context-reminder.mjs`). When a session first searches the code of a Skeleton repository without having run `skeleton context`, it adds one short reminder to run it. The search still runs, and the hook takes no permission decision. It sends nothing.
 
-- **Once per session.** It keeps an empty marker file, named by `session_hash`, in `skeleton-context-reminder/` in the system temp folder. If it cannot write the marker, it says nothing. A session resumed after the temp folder was cleared can be reminded again.
-- **What counts as a search.** `Grep`, `Glob`, and the Bash commands `rg`, `grep`, `ag`, `find`, and `git grep`, when they read files in the repository. Filtering piped output, such as `kubectl logs … | grep error`, does not count, and neither does reading a file with `cat` or `sed`. This reads command text, so it is an estimate.
+- **Once per session.** It keeps an empty marker file, named by `session_hash`, in `skeleton-context-reminder-<user id>/` in the system temp folder. If it cannot write the marker, it says nothing. A session resumed after the temp folder was cleared can be reminded again.
+- **What counts as a search.** `Grep`, `Glob`, and the Bash commands `rg`, `grep`, `ag`, `find`, and `git grep`, when they read files in the repository. Filtering piped output, such as `kubectl logs … | grep error`, does not count, and neither does reading a file with `cat` or `sed`. This reads command text, so it is an estimate, and a search it cannot place does not count.
 - **Who gets none.** Sessions in the [context holdout](#context-holdout), subagents, sessions that already ran `skeleton context` or `skeleton review` while the hook was installed, and checkouts without `node_modules/.bin/skeleton`, where the command would fail.
 
-Sessions with the reminder are not comparable with earlier ones. To see whether it raises context use, compare `skeleton_context_calls` before and after the `tool_version` that added it, outside the holdout.
+Sessions with the reminder are not comparable with earlier ones. To see whether it raises context use, compare `skeleton_context_calls` before and after the `tool_version` that added it, outside the holdout. The reminder also changes what the [holdout](#context-holdout) compares: from that version on, it measures packets and reminder together, not packets alone.
 
 ### Which copy sends
 
@@ -87,7 +87,7 @@ Claude Desktop and cloud sessions run the claude.ai account's copy of the plugin
 
 ### Tasks
 
-The same hook also sends one `skeleton_task` event per task, in the same batch. A task starts at a prompt the person typed and runs to their next one; tool results, reminders, local command output, and `[Request interrupted by user]` do not start a task. In Claude project threads, neither do messages from other sessions or automated notifications: their work counts toward the task already running. Releases 11.1.10 and 11.1.11 counted those as prompts and never set `corrected` in project threads, so leave out their `skeleton_task` events when you compare tasks. Releases up to 11.1.12 missed most edits made with Bash, so their `edit_calls` is too low and their `tokens_before_first_edit` is often null or too high; an event with `shell_edit_calls` has the fix. Tasks cover the main session only: subagent tokens count in `skeleton_session`, and `subagent_calls` says a task used one. A session sends at most 200 tasks. Each task carries `session_hash`, `context_holdout`, `skeleton_repo`, `model`, and:
+The `SessionEnd` hook also sends one `skeleton_task` event per task, in the same batch. A task starts at a prompt the person typed and runs to their next one; tool results, reminders, local command output, and `[Request interrupted by user]` do not start a task. In Claude project threads, neither do messages from other sessions or automated notifications: their work counts toward the task already running. Releases 11.1.10 and 11.1.11 counted those as prompts and never set `corrected` in project threads, so leave out their `skeleton_task` events when you compare tasks. Releases up to 11.1.12 missed most edits made with Bash, so their `edit_calls` is too low and their `tokens_before_first_edit` is often null or too high; an event with `shell_edit_calls` has the fix. Tasks cover the main session only: subagent tokens count in `skeleton_session`, and `subagent_calls` says a task used one. A session sends at most 200 tasks. Each task carries `session_hash`, `context_holdout`, `skeleton_repo`, `model`, and:
 
 | Property | Purpose |
 | --- | --- |
@@ -108,7 +108,7 @@ To tell whether packets cause the difference, not only go with it, `skeleton con
 
 The holdout runs only while telemetry is on, since an unmeasured holdout only costs the agent. Any telemetry off switch turns it off, and `SKELETON_HOLDOUT=off` turns off the holdout alone. Sessions outside Claude Code (no `CLAUDE_CODE_SESSION_ID`) are never held out.
 
-A resumed session ends again and sends new events with the running totals of the whole transcript so far. Each send stands alone because the hook keeps no state, so one session can have several events with the same `session_hash`. Never sum or count the raw `skeleton_session` or `skeleton_task` rows. Query the saved views in the PostHog project instead. They cover old rows too:
+A resumed session ends again and sends new events with the running totals of the whole transcript so far. Each send stands alone because the `SessionEnd` hook keeps no state, so one session can have several events with the same `session_hash`. Never sum or count the raw `skeleton_session` or `skeleton_task` rows. Query the saved views in the PostHog project instead. They cover old rows too:
 
 | View | One row per | Use it for |
 | --- | --- | --- |

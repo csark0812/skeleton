@@ -16,7 +16,7 @@ const REMINDER = {
 	hookSpecificOutput: {
 		hookEventName: "PreToolUse",
 		additionalContext:
-			"This repository has Skeleton, and this session is searching its code without having run it. " +
+			"This repository has Skeleton, and this session is searching its code without having run `skeleton context`. " +
 			'`npx --no-install skeleton context "<topic>"` returns the document, source and tests that own a topic in one call, ' +
 			"including when a file to start from is already known. " +
 			"It does not help with logs, operations, or a review that follows a Skeleton review bundle. " +
@@ -80,6 +80,16 @@ describe("context reminder hook", () => {
 		"grep -n foo src/a.ts",
 		"git status -sb | head; cat src/a.ts; grep -rn foo src | head",
 		"grep -rn foo src/*.ts",
+		"rg foo 2> /dev/null",
+		"rg foo > /gone/out.txt",
+		"if rg foo src; then echo y; fi",
+		"timeout 20 rg foo src",
+		"/usr/bin/grep -rn foo src",
+		"git --no-pager grep foo",
+		"grep -rn -A 5 foo",
+		"rg -e foo",
+		"(cd / && ls); rg foo",
+		"rg foo \\\n  src",
 	])
 		it(`counts as a code search: ${command}`, () => {
 			const { run, bash } = world();
@@ -111,6 +121,21 @@ describe("context reminder hook", () => {
 		"bun test src",
 		"git commit -m 'x; grep y'",
 		"find ~/gone -name '*.log'",
+		"rg foo ../gone",
+		"rg --version",
+		"kubectl logs x |\n  rg error",
+		"kubectl logs x |& rg error",
+		"cat x | (rg foo)",
+		"cat x | while read l; do rg foo; done",
+		"kubectl logs x | grep -e src",
+		"kubectl logs x | grep -A 5 src",
+		"git log | grep -c -e src",
+		'cd "$(mktemp -d)" && rg foo',
+		'D=$(mktemp -d); cd "$D" && rg foo',
+		"export D=/; cd $D && rg foo",
+		"pushd / && rg foo",
+		"find -L / -maxdepth 1 -name x",
+		"rg foo \\\n  /gone/x.log",
 		"rg foo /gone/app.log",
 		'F=$(ls /gone/*.txt | head -1); rg foo "$F"',
 	])
@@ -133,6 +158,13 @@ describe("context reminder hook", () => {
 			'npx --no-install skeleton context "exports" | head -c 9000',
 			"npx --no-install skeleton review prepare --base main",
 			'npx --no-install skeleton context "exports"; rg foo src',
+			"timeout 60 npx --no-install skeleton context x",
+			"env A=1 npx skeleton context x",
+			"if npx skeleton context x; then echo y; fi",
+			'out="$(npx --no-install skeleton context x)"',
+			"npx -y @csark0812/skeleton@latest context x",
+			"npx --no-install skeleton \\\n  context x",
+			"bun src/cli.ts context x",
 		]) {
 			const { run, bash } = world();
 			expect(run(bash(command))).toBeNull();
