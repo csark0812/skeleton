@@ -98,14 +98,15 @@ To tell whether packets cause the difference, not only go with it, `skeleton con
 
 The holdout runs only while telemetry is on, since an unmeasured holdout only costs the agent. Any telemetry off switch turns it off, and `SKELETON_HOLDOUT=off` turns off the holdout alone. Sessions outside Claude Code (no `CLAUDE_CODE_SESSION_ID`) are never held out.
 
-A resumed session ends again and sends new events with the running totals of the whole transcript so far. Each send stands alone because the hook keeps no state, so one session can have several events with the same `session_hash`. Never sum or count the raw `skeleton_session` or `skeleton_task` rows. The PostHog project has two saved views that remove the repeats, for old rows too:
+A resumed session ends again and sends new events with the running totals of the whole transcript so far. Each send stands alone because the hook keeps no state, so one session can have several events with the same `session_hash`. Never sum or count the raw `skeleton_session` or `skeleton_task` rows. Query the saved views in the PostHog project instead. They cover old rows too:
 
 | View | One row per | Use it for |
 | --- | --- | --- |
+| `skeleton_sessions` | Session, from its latest event | Counting sessions, medians, and lifetime totals per session |
 | `skeleton_tasks` | Task, from its latest event | Counting tasks, medians, and lifetime totals per task |
-| `skeleton_token_use` | `skeleton_session` event with token totals | Tokens spent in a period: sum `new_tokens` over `sent_at` |
+| `skeleton_token_use` | `skeleton_session` event with token totals | Tokens spent in a period: sum `new_tokens` over `sent_at`. A resumed session still has several rows, so do not count them or take medians |
 
-`new_tokens` is what an event adds to the highest earlier total of its session. Keeping the latest row is not enough for a period, because a session that started before the period brings its earlier tokens with it. Tokens are dated when the session ended, not when they were used. `skeleton_token_use` includes subagents; the task totals do not.
+`new_tokens` is what an event adds to the highest earlier total of its session. Keeping the latest row is not enough for a period, because a session that started before the period brings its earlier tokens with it. Tokens are dated when the session ended, not when they were used. Session totals and `new_tokens` include subagents; task totals do not.
 
 ```sql
 SELECT sum(new_tokens) FROM skeleton_token_use WHERE sent_at >= now() - INTERVAL 7 DAY
