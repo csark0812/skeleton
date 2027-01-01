@@ -6,34 +6,23 @@ import { normalizeRelPath } from "./shared.ts";
 
 export type FileSource = "worktree" | "index";
 
-/** Text git stores for `<commit>:./path` or `:./path`, or null when it has no such entry. */
-export function gitShow(root: string, spec: string): string | null {
+function gitShow(root: string, spec: string): string | null {
 	const proc = spawnSync(gitBinary(), ["show", spec], {
 		cwd: root,
 		encoding: "utf8",
 		maxBuffer: 20_000_000,
 	});
-	// A submodule's entry names a commit this repository does not hold, so `git show` fails on it.
-	return proc.status === 0 ? proc.stdout : revParse(root, spec);
-}
-
-function revParse(cwd: string, spec: string): string | null {
-	const proc = spawnSync(gitBinary(), ["rev-parse", "--verify", "-q", spec], {
-		cwd,
-		encoding: "utf8",
-	});
-	return proc.status === 0 ? proc.stdout.trim() : null;
+	if (proc.status !== 0) return null;
+	return proc.stdout;
 }
 
 /**
- * Text of a path that is a folder on disk, matching what git stores for it so the worktree, index,
- * and HEAD compare alike: the target path for a link, the checked-out commit for a submodule (its
- * index entry when it is not checked out). A plain folder has none.
+ * Text of a path that is a folder on disk. A link to a folder reads as its target path, which is
+ * the content git stores for it, so the worktree, index, and HEAD compare alike. A real folder,
+ * such as a submodule, has no text.
  */
-function readFolderText(root: string, relPath: string): string | null {
-	const abs = join(root, relPath);
-	if (lstatSync(abs).isSymbolicLink()) return readlinkSync(abs);
-	return existsSync(join(abs, ".git")) ? revParse(abs, "HEAD") : revParse(root, `:./${relPath}`);
+function readFolderText(abs: string): string | null {
+	return lstatSync(abs).isSymbolicLink() ? readlinkSync(abs) : null;
 }
 
 /** Read a repo-relative file from the worktree or the git index. */
@@ -46,7 +35,7 @@ export function readRepoText(
 	if (source === "index") return gitShow(root, `:./${normalized}`);
 	const abs = join(root, normalized);
 	if (!existsSync(abs)) return null;
-	if (statSync(abs).isDirectory()) return readFolderText(root, normalized);
+	if (statSync(abs).isDirectory()) return readFolderText(abs);
 	return readFileSync(abs, "utf8");
 }
 

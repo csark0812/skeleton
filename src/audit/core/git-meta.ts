@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { gitBinary } from "../../git-binary.ts";
-import { gitShow } from "./repo-files.ts";
 
 /**
  * UTC day of the last commit that changed a file. Null for an uncommitted or untracked file,
@@ -17,7 +16,12 @@ export function lastCommitDay(root: string, relPath: string): string | null {
 /** A file's text at one commit, or null when it did not exist there. */
 export function readAtCommit(root: string, sha: string, relPath: string): string | null {
 	// `./` resolves from cwd like `git blame -- path`, also when the root is a subdirectory.
-	return gitShow(root, `${sha}:./${relPath}`);
+	const proc = spawnSync(gitBinary(), ["show", `${sha}:./${relPath}`], {
+		cwd: root,
+		encoding: "utf8",
+		maxBuffer: 20_000_000,
+	});
+	return proc.status === 0 ? proc.stdout : null;
 }
 
 /** A commit time in seconds as its UTC day, or null when git printed no time. */

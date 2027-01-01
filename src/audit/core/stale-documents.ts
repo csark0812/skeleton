@@ -43,6 +43,14 @@ function git(root: string, args: string[]): string | null {
 interface ScopeSides {
 	before: (path: string) => string | null;
 	after: (path: string) => string | null;
+	/** Whether git records a change at the path. Submodules and folders have no text to compare. */
+	changedInGit: (path: string) => boolean;
+}
+
+/** Uncommitted edits inside a submodule do not count: only the commit it points to is recorded here. */
+function changedInGit(root: string, range: string[], path: string): boolean {
+	const diff = ["--literal-pathspecs", "diff", "--quiet", "--ignore-submodules=dirty"];
+	return spawnSync(gitBinary(), [...diff, ...range, "--", path], { cwd: root }).status === 1;
 }
 
 /**
@@ -56,17 +64,27 @@ function scopeSides(scope: ChangeScope): ScopeSides | null {
 	if (scope.base) {
 		const mergeBase = git(scope.root, ["merge-base", scope.base, "HEAD"]);
 		if (mergeBase === null) throw new Error(`No merge base between ${scope.base} and HEAD`);
-		return { before: atCommit(mergeBase), after: atCommit(head) };
+		return {
+			before: atCommit(mergeBase),
+			after: atCommit(head),
+			changedInGit: (path) => changedInGit(scope.root, [mergeBase, head], path),
+		};
 	}
 	const source = scope.staged ? "index" : "worktree";
-	return { before: atCommit(head), after: (path) => readRepoText(scope.root, path, source) };
+	return {
+		before: atCommit(head),
+		after: (path) => readRepoText(scope.root, path, source),
+		changedInGit: (path) =>
+			changedInGit(scope.root, scope.staged ? ["--cached", head] : [head], path),
+	};
 }
 
 /** Compare as a review would: selected JSON keys only, no package version, no doc-meta comment. */
 function dependencyChanged(target: string, dependency: string, sides: ScopeSides): boolean {
 	const before = sides.before(target);
 	const after = sides.after(target);
-	if (before === null || after === null) return before !== after;
+	if (after === null) return sides.changedInGit(target);
+	if (before === null) return true;
 	const ref = parseReviewDependency(dependency);
 	const selectors = ref.selector !== null && ref.path === target ? [ref.selector] : undefined;
 	return dependencyDigest(target, before, selectors) !== dependencyDigest(target, after, selectors);
