@@ -235,6 +235,27 @@ describe("validate changed hook gates", () => {
 			);
 		});
 
+		it("reports a submodule moved to a new commit, and only then", async () => {
+			const root = setupRepo();
+			const library = makeRoot();
+			writeFileSync(join(library, "a.ts"), "export const a = 1;\n");
+			commitAll(library, "one");
+			const allowLocal = ["-c", "protocol.file.allow=always"];
+			git(root, ...allowLocal, "submodule", "--quiet", "add", library, "vendor/lib");
+			const doc = join(root, "docs/example.md");
+			writeFileSync(doc, readFileSync(doc, "utf8").replace("src/example.ts", "vendor/lib"));
+			commitAll(root, "add submodule");
+			const stale = async (options: { staged?: boolean; paths?: string[] }) =>
+				staleDiagnostics(await evaluateValidateChanged({ root, ...options }));
+			expect(await stale({ paths: ["vendor/lib"] })).toEqual([]);
+
+			git(join(root, "vendor/lib"), "commit", "-q", "--allow-empty", "-m", "two");
+			const expected = [["docs/example.md", "vendor/lib", "warning"]];
+			expect(await stale({})).toEqual(expected);
+			git(root, "add", "vendor/lib");
+			expect(await stale({ staged: true })).toEqual(expected);
+		});
+
 		it("passes once the same commit updates the document", async () => {
 			const root = setupRepo();
 			writeFileSync(join(root, "src/example.ts"), "export const runThing = 2;\n");
