@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -219,6 +219,20 @@ describe("validate changed hook gates", () => {
 			const result = await evaluateValidateChanged({ root, staged: true });
 			expect(result.exitCode).toBe(0);
 			expect(staleDiagnostics(result)).toEqual([["docs/example.md", "src/example.ts", "warning"]]);
+		});
+
+		it("reports a new link to a folder the same way unstaged and staged", async () => {
+			const root = setupRepo("src/**");
+			mkdirSync(join(root, "lib"));
+			writeFileSync(join(root, "lib/a.ts"), "export const a = 1;\n");
+			commitAll(root, "lib");
+			symlinkSync("../lib", join(root, "src/linked"));
+			git(root, "add", "src/linked");
+			const expected = [["docs/example.md", "src/linked", "warning"]];
+			expect(staleDiagnostics(await evaluateValidateChanged({ root }))).toEqual(expected);
+			expect(staleDiagnostics(await evaluateValidateChanged({ root, staged: true }))).toEqual(
+				expected,
+			);
 		});
 
 		it("passes once the same commit updates the document", async () => {

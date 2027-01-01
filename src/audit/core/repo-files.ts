@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gitBinary } from "../../git-binary.ts";
 import { normalizeRelPath } from "./shared.ts";
@@ -16,6 +16,15 @@ function gitShow(root: string, spec: string): string | null {
 	return proc.stdout;
 }
 
+/**
+ * Text of a path that is a folder on disk. A link to a folder reads as its target path, which is
+ * the content git stores for it, so the worktree, index, and HEAD compare alike. A real folder,
+ * such as a submodule, has no text.
+ */
+function readFolderText(abs: string): string | null {
+	return lstatSync(abs).isSymbolicLink() ? readlinkSync(abs) : null;
+}
+
 /** Read a repo-relative file from the worktree or the git index. */
 export function readRepoText(
 	root: string,
@@ -26,6 +35,7 @@ export function readRepoText(
 	if (source === "index") return gitShow(root, `:./${normalized}`);
 	const abs = join(root, normalized);
 	if (!existsSync(abs)) return null;
+	if (statSync(abs).isDirectory()) return readFolderText(abs);
 	return readFileSync(abs, "utf8");
 }
 
