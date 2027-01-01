@@ -6,8 +6,9 @@ import { normalizeRelPath } from "./shared.ts";
 
 export type FileSource = "worktree" | "index";
 
-function gitShow(root: string, spec: string): string | null {
-	const proc = spawnSync(gitBinary(), ["show", spec], {
+/** Only a file has text: a folder or submodule entry reads as null. */
+function gitBlob(root: string, spec: string): string | null {
+	const proc = spawnSync(gitBinary(), ["cat-file", "blob", spec], {
 		cwd: root,
 		encoding: "utf8",
 		maxBuffer: 20_000_000,
@@ -32,7 +33,7 @@ export function readRepoText(
 	source: FileSource = "worktree",
 ): string | null {
 	const normalized = normalizeRelPath(relPath);
-	if (source === "index") return gitShow(root, `:./${normalized}`);
+	if (source === "index") return gitBlob(root, `:./${normalized}`);
 	const abs = join(root, normalized);
 	if (!existsSync(abs)) return null;
 	if (statSync(abs).isDirectory()) return readFolderText(abs);
@@ -46,7 +47,7 @@ export function pathDiffersFromHead(
 	source: FileSource = "worktree",
 ): boolean {
 	const normalized = normalizeRelPath(relPath);
-	const head = gitShow(root, `HEAD:./${normalized}`);
+	const head = gitBlob(root, `HEAD:./${normalized}`);
 	const current = readRepoText(root, normalized, source);
 	if (current === null) return head !== null;
 	return current !== (head ?? "");

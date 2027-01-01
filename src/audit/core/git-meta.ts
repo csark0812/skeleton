@@ -13,10 +13,10 @@ export function lastCommitDay(root: string, relPath: string): string | null {
 	return utcDay(proc.status === 0 ? proc.stdout.trim() : "");
 }
 
-/** A file's text at one commit, or null when it did not exist there. */
+/** A file's text at one commit, or null when no file existed there. */
 export function readAtCommit(root: string, sha: string, relPath: string): string | null {
 	// `./` resolves from cwd like `git blame -- path`, also when the root is a subdirectory.
-	const proc = spawnSync(gitBinary(), ["show", `${sha}:./${relPath}`], {
+	const proc = spawnSync(gitBinary(), ["cat-file", "blob", `${sha}:./${relPath}`], {
 		cwd: root,
 		encoding: "utf8",
 		maxBuffer: 20_000_000,

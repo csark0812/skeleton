@@ -53,6 +53,12 @@ function changedInGit(root: string, range: string[], path: string): boolean {
 	return spawnSync(gitBinary(), [...diff, ...range, "--", path], { cwd: root }).status === 1;
 }
 
+/** `git diff` skips files that were never added. */
+function hasUntrackedFiles(root: string, path: string): boolean {
+	const list = ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard"];
+	return Boolean(git(root, [...list, "--", path]));
+}
+
 /**
  * The two sides of a scope as file readers: before the change, and with it. Null without a
  * commit to compare against (no repository, or before the first commit): nothing can be stale.
@@ -75,7 +81,9 @@ function scopeSides(scope: ChangeScope): ScopeSides | null {
 		before: atCommit(head),
 		after: (path) => readRepoText(scope.root, path, source),
 		changedInGit: (path) =>
-			changedInGit(scope.root, scope.staged ? ["--cached", head] : [head], path),
+			scope.staged
+				? changedInGit(scope.root, ["--cached", head], path)
+				: changedInGit(scope.root, [head], path) || hasUntrackedFiles(scope.root, path),
 	};
 }
 

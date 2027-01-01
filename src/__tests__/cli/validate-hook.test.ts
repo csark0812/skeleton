@@ -264,11 +264,19 @@ describe("validate changed hook gates", () => {
 
 		it("reports a declared folder only when something in it changed", async () => {
 			const root = setupRepo("src");
-			const stale = async () =>
-				staleDiagnostics(await evaluateValidateChanged({ root, paths: ["src"] }));
-			expect(await stale()).toEqual([]);
-			writeFileSync(join(root, "src/example.ts"), "export const runThing = 2;\n");
-			expect(await stale()).toEqual([["docs/example.md", "src", "warning"]]);
+			const stale = async (scope: { base?: string; staged?: boolean } = {}) =>
+				staleDiagnostics(await evaluateValidateChanged({ root, paths: ["src"], ...scope }));
+			const expected = [["docs/example.md", "src", "warning"]];
+			commitAll(root, "elsewhere");
+			for (const scope of [{}, { staged: true }, { base: "HEAD~1" }]) {
+				expect(await stale(scope)).toEqual([]);
+			}
+			writeFileSync(join(root, "src/new.ts"), "export const added = 1;\n");
+			expect(await stale()).toEqual(expected);
+			git(root, "add", "-A");
+			expect(await stale({ staged: true })).toEqual(expected);
+			commitAll(root, "add file");
+			expect(await stale({ base: "HEAD~1" })).toEqual(expected);
 		});
 
 		it("passes once the same commit updates the document", async () => {
