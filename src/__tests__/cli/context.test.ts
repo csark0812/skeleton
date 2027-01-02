@@ -8,6 +8,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -137,6 +138,44 @@ describe("saved list of omitted names", () => {
 				...[second, third].map((path) => path.split("/").at(-1) ?? ""),
 			].sort(),
 		);
+	});
+
+	it("marks the sources that changed", () => {
+		const root = makeCutRoot();
+		writeFileSync(join(root, "src/many/h.ts"), "// edited\n".repeat(900));
+		const { stdout } = run(root, ["billing retries", "--max-chars=1500"]);
+		const lines = readFileSync(join(root, listPath(stdout)), "utf8").split("\n");
+		expect(lines.slice(0, 2)).toEqual([
+			"omitted-source\tdocs/billing.md\tsrc/many/h.ts\tchanged",
+			"omitted-source\tdocs/billing.md\tsrc/many/b.ts",
+		]);
+	});
+
+	it("still points to the list when an old entry cannot be removed", () => {
+		const root = makeCutRoot();
+		const stuck = join(root, ".skeleton/cache/omitted-aaaaaaaaaaaa.txt");
+		mkdirSync(stuck, { recursive: true });
+		utimesSync(stuck, 1, 1);
+		const { stdout } = run(root, ["billing retries", "--max-chars=1500"]);
+		expect(existsSync(join(root, listPath(stdout)))).toBe(true);
+		expect(listPath(stdout)).not.toBe("");
+	});
+
+	it("never writes through a link", () => {
+		const outside = mkdtempSync(join(tmpdir(), "skel-context-outside-"));
+		roots.push(outside);
+		writeFileSync(join(outside, "precious"), "keep\n");
+		const fileLink = makeCutRoot();
+		mkdirSync(join(fileLink, ".skeleton/cache"), { recursive: true });
+		symlinkSync(join(outside, "precious"), join(fileLink, ".skeleton/cache/.gitignore"));
+		expect(listLine(run(fileLink, ["billing retries", "--max-chars=1500"]).stdout)).toBeDefined();
+		const folderLink = makeCutRoot();
+		symlinkSync(outside, join(folderLink, ".skeleton"));
+		const result = run(folderLink, ["billing retries", "--max-chars=1500"]);
+		expect(result.status).toBe(0);
+		expect(listLine(result.stdout)).toBeUndefined();
+		expect(readdirSync(outside)).toEqual(["precious"]);
+		expect(readFileSync(join(outside, "precious"), "utf8")).toBe("keep\n");
 	});
 
 	it("leaves the line out when the folder cannot be written", () => {
