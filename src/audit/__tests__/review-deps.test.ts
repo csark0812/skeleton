@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { trackedPaths } from "../core/repo-files.ts";
 import { parseReviewDepsMarkers, resolveReviewDependencies } from "../core/review-deps.ts";
 import { evaluateAudit } from "../run.ts";
 
@@ -34,6 +36,55 @@ describe("review-deps", () => {
 			expect(resolveReviewDependencies(root, ["commands/**"]).targets).toEqual([
 				"commands/build.sh",
 			]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("resolves globs the same with the tracked paths as when git checks every match", () => {
+		const root = mkdtempSync(join(tmpdir(), "skeleton-review-deps-"));
+		const write = (path: string, text = "x\n") => {
+			mkdirSync(dirname(join(root, path)), { recursive: true });
+			writeFileSync(join(root, path), text);
+		};
+		const git = (...args: string[]) =>
+			expect(spawnSync("git", args, { cwd: root, encoding: "utf8" }).status).toBe(0);
+		try {
+			git("init", "-q");
+			write(".gitignore", "*.log\ndist/\n");
+			write("app/.gitignore", "!keep.log\n");
+			for (const path of ["app/a.ts", "app/forced.log", "app/dist/forced.js", "app/é b.ts"])
+				write(path);
+			git("add", ".");
+			git("add", "-f", "app/forced.log", "app/dist/forced.js");
+			// Untracked: two ignored, one that a nested rule keeps, one plain.
+			for (const path of ["app/new.log", "app/dist/new.js", "app/keep.log", "app/new.ts"])
+				write(path);
+			const plain = ["app/**", "app/*.log", "app/dist/**", "app/*.ts", "none/**", "app/a.ts"];
+			const compare = (base: string, patterns: string[]) => {
+				const tracked = new Set(trackedPaths(base));
+				for (const pattern of patterns)
+					expect(resolveReviewDependencies(base, [pattern], tracked)).toEqual(
+						resolveReviewDependencies(base, [pattern]),
+					);
+				return resolveReviewDependencies(base, patterns, tracked).targets;
+			};
+			expect(compare(root, plain)).toEqual([
+				"app/.gitignore",
+				"app/a.ts",
+				"app/dist/forced.js",
+				"app/forced.log",
+				"app/keep.log",
+				"app/new.ts",
+				"app/é b.ts",
+			]);
+			// From a subfolder, and through a tracked link to a folder, which git refuses to check.
+			compare(join(root, "app"), ["**", "*.log"]);
+			symlinkSync("app", join(root, "app-link"));
+			mkdirSync(join(root, "links"));
+			symlinkSync("../app", join(root, "links/app"));
+			git("add", "links");
+			compare(root, ["links/**", "**", "app-link/**"]);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

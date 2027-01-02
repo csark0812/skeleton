@@ -95,11 +95,15 @@ export function isSafeReviewDependencyPath(value: string): boolean {
 	);
 }
 
-/** Resolve all declared paths against the repository, without scan-perimeter filtering. */
+/**
+ * Resolve all declared paths against the repository, without scan-perimeter filtering. A caller
+ * that resolves many documents passes the `tracked` paths, so git does not start for each glob.
+ */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one pass keeps path safety, selector rules, and glob expansion for each declared dependency together
 export function resolveReviewDependencies(
 	root: string,
 	patterns: string[],
+	tracked?: ReadonlySet<string>,
 ): ResolvedReviewDependencies {
 	const targets = new Set<string>();
 	const wholeFiles = new Set<string>();
@@ -126,7 +130,7 @@ export function resolveReviewDependencies(
 			ignore: [".git/**"],
 		}).map(normalizeRelPath);
 		// Build output and caches the repository ignores are not sources a document owns.
-		const ignored = gitIgnoredPaths(root, matches);
+		const ignored = gitIgnoredPaths(root, matches, tracked);
 		for (const target of matches) {
 			if (ignored.has(target)) continue;
 			targets.add(target);
