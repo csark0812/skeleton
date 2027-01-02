@@ -1,6 +1,7 @@
 import { join, relative } from "node:path";
 import { collectScanFiles, readFileContent } from "../core/collect.ts";
 import type { AuditContext } from "../core/context.ts";
+import { trackedPaths } from "../core/repo-files.ts";
 import { type Issue, issue } from "../core/report.ts";
 import {
 	isReviewDependencyGlob,
@@ -12,27 +13,34 @@ import {
 import { resolveSelector, selectorKind } from "../core/selectors.ts";
 import { normalizeRelPath } from "../core/shared.ts";
 
+/** One run reads the tracked paths once and reuses them for every declared glob. */
+interface Repo {
+	root: string;
+	tracked: ReadonlySet<string>;
+}
+
 /** Validate opt-in repository dependencies for every scanned document. */
 function runReviewDepsRule(ctx: AuditContext): Issue[] {
 	const issues: Issue[] = [];
+	const repo: Repo = { root: ctx.root, tracked: new Set(trackedPaths(ctx.root)) };
 	const documentDependencies = new Map<string, string[]>();
 	for (const abs of collectScanFiles(ctx.config, ctx.root, ctx.skillIndex)) {
 		const path = normalizeRelPath(relative(ctx.root, abs));
 		const dependencies: string[] = [];
 		for (const marker of parseReviewDepsMarkers(readFileContent(abs))) {
-			issues.push(...validateMarker(ctx.root, path, marker.paths));
+			issues.push(...validateMarker(repo, path, marker.paths));
 			dependencies.push(...marker.paths);
 		}
 		if (dependencies.length > 0) documentDependencies.set(path, dependencies);
 	}
-	issues.push(...cycleIssues(ctx.root, documentDependencies));
+	issues.push(...cycleIssues(repo, documentDependencies));
 	return issues;
 }
 
-function validateMarker(root: string, path: string, dependencies: string[]): Issue[] {
+function validateMarker(repo: Repo, path: string, dependencies: string[]): Issue[] {
 	if (dependencies.length === 0)
 		return [issue("review-deps", path, "review-deps marker missing paths=")];
-	return dependencies.flatMap((dependency) => validateDependency(root, path, dependency));
+	return dependencies.flatMap((dependency) => validateDependency(repo, path, dependency));
 }
 
 /**
@@ -64,13 +72,13 @@ function unresolvedSelectorIssue(root: string, path: string, dependency: string)
 	});
 }
 
-function validateDependency(root: string, path: string, dependency: string): Issue[] {
+function validateDependency(repo: Repo, path: string, dependency: string): Issue[] {
 	if (!isSafeReviewDependencyPath(dependency)) {
 		return [issue("review-deps", path, `invalid review dependency path: ${dependency}`)];
 	}
 	try {
-		const resolved = resolveReviewDependencies(root, [dependency]);
-		const unresolved = unresolvedSelectorIssue(root, path, dependency);
+		const resolved = resolveReviewDependencies(repo.root, [dependency], repo.tracked);
+		const unresolved = unresolvedSelectorIssue(repo.root, path, dependency);
 		if (unresolved) return [unresolved];
 		const broad = broadManifestIssue(path, dependency);
 		if (!isReviewDependencyGlob(dependency) || resolved.targets.length > 0) {
@@ -89,12 +97,12 @@ function validateDependency(root: string, path: string, dependency: string): Iss
 }
 
 /** Document-to-document dependency edges between scanned documents. */
-function documentGraph(root: string, dependencies: Map<string, string[]>): Map<string, string[]> {
+function documentGraph(repo: Repo, dependencies: Map<string, string[]>): Map<string, string[]> {
 	const graph = new Map<string, string[]>();
 	for (const [document, declared] of dependencies) {
 		let targets: string[] = [];
 		try {
-			targets = resolveReviewDependencies(root, declared).targets;
+			targets = resolveReviewDependencies(repo.root, declared, repo.tracked).targets;
 		} catch {
 			// Invalid declarations are reported by validateDependency.
 		}
@@ -148,8 +156,8 @@ function stronglyConnected(graph: Map<string, string[]>): string[][] {
  * Documents that depend on each other force a re-read of all of them whenever one is edited,
  * without any code having changed. One warning per group of mutually dependent documents.
  */
-function cycleIssues(root: string, dependencies: Map<string, string[]>): Issue[] {
-	return stronglyConnected(documentGraph(root, dependencies))
+function cycleIssues(repo: Repo, dependencies: Map<string, string[]>): Issue[] {
+	return stronglyConnected(documentGraph(repo, dependencies))
 		.filter((component) => component.length > 1)
 		.map((component) =>
 			issue("review-deps", component[0] ?? "", {

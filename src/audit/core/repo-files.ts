@@ -53,12 +53,20 @@ export function pathDiffersFromHead(
 	return current !== (head ?? "");
 }
 
-/** The given paths that git ignores; tracked paths never count. Empty outside a repository. */
-export function gitIgnoredPaths(root: string, relPaths: string[]): Set<string> {
-	if (relPaths.length === 0) return new Set();
+/**
+ * The given paths that git ignores; tracked paths never count. Empty outside a repository.
+ * A caller that asks many times passes the `tracked` paths: git then starts only for the others.
+ */
+export function gitIgnoredPaths(
+	root: string,
+	relPaths: string[],
+	tracked?: ReadonlySet<string>,
+): Set<string> {
+	const unknown = tracked ? relPaths.filter((path) => !tracked.has(path)) : relPaths;
+	if (unknown.length === 0) return new Set();
 	const proc = spawnSync(gitBinary(), ["check-ignore", "-z", "--stdin"], {
 		cwd: root,
-		input: relPaths.join("\0"),
+		input: unknown.join("\0"),
 		encoding: "utf8",
 		maxBuffer: 20_000_000,
 	});
@@ -73,7 +81,11 @@ export function isBinaryText(content: string): boolean {
 
 /** Paths in the git index; empty outside a repository. */
 export function trackedPaths(root: string): string[] {
-	const proc = spawnSync(gitBinary(), ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
+	const proc = spawnSync(gitBinary(), ["ls-files", "-z"], {
+		cwd: root,
+		encoding: "utf8",
+		maxBuffer: 20_000_000,
+	});
 	return proc.status === 0 ? proc.stdout.split("\0").filter(Boolean) : [];
 }
 

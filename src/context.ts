@@ -336,7 +336,11 @@ function cadenceReviewReasons(input: ReviewInput): string[] {
 /** Every committed or present file a declared pattern names, so a removed glob member counts too. */
 function dependencyImpact(input: ReviewInput): DocumentImpact {
 	const tracked = input.tracked;
-	const present = resolveReviewDependencies(input.root, input.dependencyPatterns).targets;
+	const present = resolveReviewDependencies(
+		input.root,
+		input.dependencyPatterns,
+		input.git.trackedSet,
+	).targets;
 	const reasons: DocumentImpact["reasons"] = [];
 	for (const dependency of input.dependencyPatterns) {
 		for (const target of new Set([...present, ...tracked])) {
@@ -385,13 +389,18 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 	const terms = queryTerms(options.query);
 	const maxChars = options.maxChars ?? DEFAULT_MAX_CHARS;
 	const tracked = trackedPaths(options.root);
+	const trackedSet = new Set(tracked);
 	const candidates = ssot
 		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one document needs source, query, and bounds decisions before it can be returned.
 		.map((entry) => {
 			const content = readRepoText(options.root, entry.path, source);
 			if (content === null) return null;
 			const dependencyPatterns = reviewDependencyPatterns(content);
-			const dependencies = resolveReviewDependencies(options.root, dependencyPatterns).targets;
+			const dependencies = resolveReviewDependencies(
+				options.root,
+				dependencyPatterns,
+				trackedSet,
+			).targets;
 			const matchesPath = target
 				? dependencyPatterns.some((pattern) => reviewDependencyMatchesPath(pattern, target))
 				: false;
@@ -417,7 +426,7 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 	const omitted = candidates.slice(selected.length).map(({ entry }) => entry.path);
 	const packetBudget = Math.floor(maxChars / Math.max(1, selected.length));
 	const git: RequestGitState = {
-		trackedSet: new Set(tracked),
+		trackedSet,
 		changed: trackedPathsChangedFromHead(options.root, source),
 		commitDays: lastCommitDays(
 			options.root,
