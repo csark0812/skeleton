@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -47,6 +55,21 @@ afterEach(() => {
 });
 
 describe("context", () => {
+	it("lists identifier references when the repository tracks a link to a folder", () => {
+		const root = makeRepo(false);
+		try {
+			symlinkSync("src/billing", join(root, "linked-billing"));
+			commitAll(root, "baseline");
+			const { references } = evaluateContext({ root, query: "where is MAX_RETRIES used" });
+			expect(references.map(({ path }) => path).sort()).toEqual([
+				"src/billing/delivery.ts",
+				"tests/billing.test.ts",
+			]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("requires source comparison for claims with no declared sources while preserving historical intent", () => {
 		const root = makeRepo();
 		try {

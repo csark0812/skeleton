@@ -1,19 +1,29 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gitBinary } from "../../git-binary.ts";
 import { normalizeRelPath } from "./shared.ts";
 
 export type FileSource = "worktree" | "index";
 
-function gitShow(root: string, spec: string): string | null {
-	const proc = spawnSync(gitBinary(), ["show", spec], {
+/** Only a file has text: a folder or submodule entry reads as null. */
+function gitBlob(root: string, spec: string): string | null {
+	const proc = spawnSync(gitBinary(), ["cat-file", "blob", spec], {
 		cwd: root,
 		encoding: "utf8",
 		maxBuffer: 20_000_000,
 	});
 	if (proc.status !== 0) return null;
 	return proc.stdout;
+}
+
+/**
+ * Text of a path that is a folder on disk. A link to a folder reads as its target path, which is
+ * the content git stores for it, so the worktree, index, and HEAD compare alike. A real folder,
+ * such as a submodule, has no text.
+ */
+function readFolderText(abs: string): string | null {
+	return lstatSync(abs).isSymbolicLink() ? readlinkSync(abs) : null;
 }
 
 /** Read a repo-relative file from the worktree or the git index. */
@@ -23,9 +33,10 @@ export function readRepoText(
 	source: FileSource = "worktree",
 ): string | null {
 	const normalized = normalizeRelPath(relPath);
-	if (source === "index") return gitShow(root, `:./${normalized}`);
+	if (source === "index") return gitBlob(root, `:./${normalized}`);
 	const abs = join(root, normalized);
 	if (!existsSync(abs)) return null;
+	if (statSync(abs).isDirectory()) return readFolderText(abs);
 	return readFileSync(abs, "utf8");
 }
 
@@ -36,7 +47,7 @@ export function pathDiffersFromHead(
 	source: FileSource = "worktree",
 ): boolean {
 	const normalized = normalizeRelPath(relPath);
-	const head = gitShow(root, `HEAD:./${normalized}`);
+	const head = gitBlob(root, `HEAD:./${normalized}`);
 	const current = readRepoText(root, normalized, source);
 	if (current === null) return head !== null;
 	return current !== (head ?? "");

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { evaluateContext } from "../../context.ts";
 import { evaluateValidateChanged } from "../../validate/changed.ts";
 import { commitAll, git } from "../support/git-repo.ts";
 
@@ -219,6 +220,63 @@ describe("validate changed hook gates", () => {
 			const result = await evaluateValidateChanged({ root, staged: true });
 			expect(result.exitCode).toBe(0);
 			expect(staleDiagnostics(result)).toEqual([["docs/example.md", "src/example.ts", "warning"]]);
+		});
+
+		it("reports a new link to a folder the same way unstaged and staged", async () => {
+			const root = setupRepo("src/**");
+			mkdirSync(join(root, "lib"));
+			writeFileSync(join(root, "lib/a.ts"), "export const a = 1;\n");
+			commitAll(root, "lib");
+			symlinkSync("../lib", join(root, "src/linked"));
+			git(root, "add", "src/linked");
+			const expected = [["docs/example.md", "src/linked", "warning"]];
+			expect(staleDiagnostics(await evaluateValidateChanged({ root }))).toEqual(expected);
+			expect(staleDiagnostics(await evaluateValidateChanged({ root, staged: true }))).toEqual(
+				expected,
+			);
+		});
+
+		it("reports a submodule moved to a new commit, and only then", async () => {
+			const root = setupRepo();
+			const library = makeRoot();
+			writeFileSync(join(library, "a.ts"), "export const a = 1;\n");
+			commitAll(library, "one");
+			const allowLocal = ["-c", "protocol.file.allow=always"];
+			git(root, ...allowLocal, "submodule", "--quiet", "add", library, "vendor/lib");
+			const doc = join(root, "docs/example.md");
+			writeFileSync(doc, readFileSync(doc, "utf8").replace("src/example.ts", "vendor/lib"));
+			commitAll(root, "add submodule");
+			const stale = async (options: { staged?: boolean; paths?: string[]; base?: string }) =>
+				staleDiagnostics(await evaluateValidateChanged({ root, ...options }));
+			expect(await stale({ paths: ["vendor/lib"] })).toEqual([]);
+
+			git(join(root, "vendor/lib"), "commit", "-q", "--allow-empty", "-m", "two");
+			const expected = [["docs/example.md", "vendor/lib", "warning"]];
+			expect(await stale({})).toEqual(expected);
+			git(root, "add", "vendor/lib");
+			expect(await stale({ staged: true })).toEqual(expected);
+			commitAll(root, "move submodule");
+			expect(await stale({ base: "HEAD~1" })).toEqual(expected);
+			const packet = evaluateContext({ root, path: "vendor/lib" }).documents[0];
+			expect(packet?.omittedSources).toEqual(["vendor/lib"]);
+			expect(packet?.review).toBe("current");
+		});
+
+		it("reports a declared folder only when something in it changed", async () => {
+			const root = setupRepo("src");
+			const stale = async (scope: { base?: string; staged?: boolean } = {}) =>
+				staleDiagnostics(await evaluateValidateChanged({ root, paths: ["src"], ...scope }));
+			const expected = [["docs/example.md", "src", "warning"]];
+			commitAll(root, "elsewhere");
+			for (const scope of [{}, { staged: true }, { base: "HEAD~1" }]) {
+				expect(await stale(scope)).toEqual([]);
+			}
+			writeFileSync(join(root, "src/new.ts"), "export const added = 1;\n");
+			expect(await stale()).toEqual(expected);
+			git(root, "add", "-A");
+			expect(await stale({ staged: true })).toEqual(expected);
+			commitAll(root, "add file");
+			expect(await stale({ base: "HEAD~1" })).toEqual(expected);
 		});
 
 		it("passes once the same commit updates the document", async () => {
