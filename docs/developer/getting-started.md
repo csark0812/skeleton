@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/init/**,src/cli.ts,src/context.ts -->
+<!-- review-deps: paths=src/init/**,src/cli.ts,src/context.ts,src/omitted-list.ts -->
 
 Add Skeleton to a repo in six steps. Flag details: [install](install.md). Every config key: [config](config.md).
 

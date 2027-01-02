@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/cli.ts,src/context.ts,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
+<!-- review-deps: paths=src/cli.ts,src/context.ts,src/omitted-list.ts,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
 
 Agent repos get messy fast. Skills get copied around, docs disagree, links go stale, and nobody remembers which file is actually canonical.
 

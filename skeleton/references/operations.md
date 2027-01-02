@@ -2,7 +2,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/cli.ts,src/context.ts,src/init/init.ts,src/init/skills-args.ts,src/review/**,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
+<!-- review-deps: paths=src/cli.ts,src/context.ts,src/omitted-list.ts,src/init/init.ts,src/init/skills-args.ts,src/review/**,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
 
 The package provides `catalog`, `context`, `audit`, `validate`, `route`, `review`, `init`, and `build-plugin` for Skeleton-enabled repositories.
 
