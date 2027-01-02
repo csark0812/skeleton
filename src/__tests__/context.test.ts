@@ -241,6 +241,71 @@ describe("context", () => {
 			}
 		});
 
+		it("names the file a path request asks about first, whatever its capitals", () => {
+			// The sibling matches every word of the request and sorts before the file itself.
+			const root = makeBroadOwner([...letters(7), "bkCard.many.ts", "kCard.many.ts"]);
+			try {
+				const result = evaluateContext({
+					root,
+					path: "src/many/kCard.many.ts",
+					maxChars: 1_500,
+				});
+				const [line] = linesOf(formatContext(result), "omitted-source");
+				expect(line).toStartWith(
+					"omitted-source\tsrc/many/kCard.many.ts,src/many/bkCard.many.ts,src/many/b.ts,",
+				);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("ranks only staged changes first in a staged request", () => {
+			const root = makeBroadOwner([...letters(9), "z.ts"]);
+			try {
+				writeFileSync(join(root, "src/many/z.ts"), "// staged\n".repeat(900));
+				expect(spawnSync("git", ["add", "src/many/z.ts"], { cwd: root }).status).toBe(0);
+				for (const name of ["a0", "a1", "a2", "a3", "a4", "a5"])
+					writeFileSync(join(root, `src/many/${name}.ts`), "// untracked\n".repeat(900));
+				const text = formatContext(
+					evaluateContext({ root, query: "billing retry", staged: true, maxChars: 1_500 }),
+				);
+				expect(linesOf(text, "omitted-source")[0]).toStartWith("omitted-source\tsrc/many/z.ts,");
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("names every changed source, even past five", () => {
+			const root = makeBroadOwner(letters(10));
+			try {
+				for (const name of ["c", "d", "e", "f", "g", "h", "i"])
+					writeFileSync(join(root, `src/many/${name}.ts`), "// edited\n".repeat(900));
+				expect(linesOf(contextText(root, "billing retry"), "omitted-source")).toEqual([
+					`omitted-source\t${["c", "d", "e", "f", "g", "h", "i"].map((name) => `src/many/${name}.ts`).join(",")}\t+2 more, declared by review-deps in docs/billing.md`,
+				]);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("cuts the list without a commit to compare with", () => {
+			const root = makeRepo(false);
+			try {
+				mkdirSync(join(root, "src/many"));
+				for (const file of letters(9))
+					writeFileSync(join(root, "src/many", file), "// filler\n".repeat(900));
+				writeFileSync(
+					join(root, "docs/billing.md"),
+					"<!-- source-of-truth: Billing retry policy -->\n<!-- review-deps: paths=src/many/** -->\nBilling retry.\n",
+				);
+				expect(linesOf(contextText(root, "billing retry"), "omitted-source")[0]).toEndWith(
+					"\t+3 more, declared by review-deps in docs/billing.md",
+				);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
 		it("prefers one specific word in a path over two short ones", () => {
 			const root = makeBroadOwner([...letters(6), "up-to.ts", "retry.ts"]);
 			try {
