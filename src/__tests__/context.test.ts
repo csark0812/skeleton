@@ -306,6 +306,79 @@ describe("context", () => {
 			}
 		});
 
+		it("names the asked file before more changed siblings than fit", () => {
+			const root = makeBroadOwner([...letters(9), "kCard.ts"]);
+			try {
+				for (const name of ["b", "c", "d", "e", "f", "g"])
+					writeFileSync(join(root, `src/many/${name}.ts`), "// edited\n".repeat(900));
+				const text = formatContext(
+					evaluateContext({ root, path: "src/many/kCard.ts", maxChars: 1_500 }),
+				);
+				expect(linesOf(text, "omitted-source")).toEqual([
+					"omitted-source\tsrc/many/kCard.ts,src/many/b.ts,src/many/c.ts,src/many/d.ts,src/many/e.ts,src/many/f.ts,src/many/g.ts\t+2 more, declared by review-deps in docs/billing.md",
+				]);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("names 20 changed sources and counts the changed ones it cuts", () => {
+			const files = Array.from({ length: 25 }, (_, index) => `f${index + 10}.ts`);
+			const root = makeBroadOwner(files);
+			try {
+				const edit = (names: string[]) => {
+					for (const file of names)
+						writeFileSync(join(root, "src/many", file), "// edited\n".repeat(900));
+				};
+				const line = () => linesOf(contextText(root, "billing retry"), "omitted-source")[0] ?? "";
+				// f10 is the returned source, so f11 to f30 are 20 omitted changes.
+				edit(files.slice(1, 21));
+				expect(line()).toEndWith(
+					",src/many/f30.ts\t+4 more, declared by review-deps in docs/billing.md",
+				);
+				edit(files.slice(21, 24));
+				expect(line()).toEndWith(
+					",src/many/f30.ts\t+4 more (3 changed), declared by review-deps in docs/billing.md",
+				);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("sees a change inside a source declared as a folder", () => {
+			const root = makeRepo(false);
+			try {
+				const folders = [1, 2, 3, 4, 5, 6, 7].map((index) => `src/f${index}`);
+				for (const folder of folders) {
+					mkdirSync(join(root, folder));
+					writeFileSync(join(root, folder, "x.ts"), "export const x = 1;\n");
+				}
+				writeFileSync(
+					join(root, "docs/billing.md"),
+					`<!-- source-of-truth: Billing retry policy -->\n<!-- review-deps: paths=${folders.join(",")} -->\nBilling retry.\n`,
+				);
+				commitAll(root, "folders");
+				const line = (staged: boolean) =>
+					linesOf(
+						formatContext(
+							evaluateContext({ root, query: "billing retry", staged, maxChars: 1_500 }),
+						),
+						"omitted-source",
+					)[0];
+				const rest = "\t+2 more, declared by review-deps in docs/billing.md";
+				const clean = `omitted-source\tsrc/f1,src/f2,src/f3,src/f4,src/f5${rest}`;
+				expect(line(false)).toBe(clean);
+				expect(line(true)).toBe(clean);
+				writeFileSync(join(root, "src/f7/x.ts"), "export const x = 2;\n");
+				expect(spawnSync("git", ["add", "src/f7"], { cwd: root }).status).toBe(0);
+				const changed = `omitted-source\tsrc/f7,src/f1,src/f2,src/f3,src/f4${rest}`;
+				expect(line(false)).toBe(changed);
+				expect(line(true)).toBe(changed);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
 		it("prefers one specific word in a path over two short ones", () => {
 			const root = makeBroadOwner([...letters(6), "up-to.ts", "retry.ts"]);
 			try {
