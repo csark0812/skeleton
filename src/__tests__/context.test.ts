@@ -355,43 +355,52 @@ describe("context", () => {
 			}
 		});
 
-		it.each(["", "/"])("sees a change inside a source declared as a folder%s", (slash) => {
-			const root = makeRepo(false);
-			try {
-				const folders = [1, 2, 3, 4, 5, 6, 7].map((index) => `src/f${index}`);
-				for (const folder of folders) {
-					mkdirSync(join(root, folder));
-					writeFileSync(join(root, folder, "x.ts"), "export const x = 1;\n");
+		describe.each(["", "/"])("a source declared as a folder%s", (slash) => {
+			const names = (...ids: number[]) => ids.map((id) => `src/f${id}${slash}`).join(",");
+			const omitted = (...ids: number[]) =>
+				`omitted-source\t${names(...ids)}\t+2 more, declared by review-deps in docs/billing.md`;
+			const line = (root: string, staged: boolean) =>
+				linesOf(
+					formatContext(evaluateContext({ root, query: "billing retry", staged, maxChars: 1_500 })),
+					"omitted-source",
+				)[0];
+			/** Seven folders with one committed file each; a folder has no excerpt, so all are omitted. */
+			function makeFolders(): string {
+				const root = makeRepo(false);
+				for (const id of [1, 2, 3, 4, 5, 6, 7]) {
+					mkdirSync(join(root, `src/f${id}`));
+					writeFileSync(join(root, `src/f${id}/x.ts`), "export const x = 1;\n");
 				}
 				writeFileSync(
 					join(root, "docs/billing.md"),
-					`<!-- source-of-truth: Billing retry policy -->\n<!-- review-deps: paths=${folders.map((folder) => folder + slash).join(",")} -->\nBilling retry.\n`,
+					`<!-- source-of-truth: Billing retry policy -->\n<!-- review-deps: paths=${names(1, 2, 3, 4, 5, 6, 7)} -->\nBilling retry.\n`,
 				);
 				commitAll(root, "folders");
-				const line = (staged: boolean) =>
-					linesOf(
-						formatContext(
-							evaluateContext({ root, query: "billing retry", staged, maxChars: 1_500 }),
-						),
-						"omitted-source",
-					)[0];
-				const names = (...ids: number[]) => ids.map((id) => `src/f${id}${slash}`).join(",");
-				const rest = "\t+2 more, declared by review-deps in docs/billing.md";
-				const clean = `omitted-source\t${names(1, 2, 3, 4, 5)}${rest}`;
-				expect(line(false)).toBe(clean);
-				expect(line(true)).toBe(clean);
-				writeFileSync(join(root, "src/f7/x.ts"), "export const x = 2;\n");
-				expect(spawnSync("git", ["add", "src/f7"], { cwd: root }).status).toBe(0);
-				const changed = `omitted-source\t${names(7, 1, 2, 3, 4)}${rest}`;
-				expect(line(false)).toBe(changed);
-				expect(line(true)).toBe(changed);
-				commitAll(root, "edited folder");
-				writeFileSync(join(root, "src/f6/new.ts"), "export const y = 1;\n");
-				expect(line(false)).toBe(`omitted-source\t${names(6, 1, 2, 3, 4)}${rest}`);
-				expect(line(true)).toBe(clean);
-			} finally {
-				rmSync(root, { recursive: true, force: true });
+				return root;
 			}
+
+			it("is named first when a file inside it changed", () => {
+				const root = makeFolders();
+				try {
+					writeFileSync(join(root, "src/f7/x.ts"), "export const x = 2;\n");
+					expect(spawnSync("git", ["add", "src/f7"], { cwd: root }).status).toBe(0);
+					expect(line(root, false)).toBe(omitted(7, 1, 2, 3, 4));
+					expect(line(root, true)).toBe(omitted(7, 1, 2, 3, 4));
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			});
+
+			it("is named first for a new untracked file, but not in a staged request", () => {
+				const root = makeFolders();
+				try {
+					writeFileSync(join(root, "src/f6/new.ts"), "export const y = 1;\n");
+					expect(line(root, false)).toBe(omitted(6, 1, 2, 3, 4));
+					expect(line(root, true)).toBe(omitted(1, 2, 3, 4, 5));
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			});
 		});
 
 		it("prefers one specific word in a path over two short ones", () => {

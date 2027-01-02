@@ -88,13 +88,13 @@ interface ContextReference {
 	lines: number[];
 }
 
-interface ContextResult {
+export interface ContextResult {
 	documents: ContextDocument[];
 	omitted: string[];
 	references: ContextReference[];
 }
 
-interface ContextOptions {
+export interface ContextOptions {
 	root: string;
 	query?: string;
 	path?: string;
@@ -569,18 +569,33 @@ function omittedLine(
 	return [paths.length > limit ? `${line}\t+${paths.length - limit} more${rest}` : line];
 }
 
+/** How many omitted sources the packet names: five, or as far as the first 20 changed ones reach. */
+function omittedSourceLimit(document: ContextDocument): number {
+	const changed = document.changedOmittedSources ?? [];
+	const lastNamed = changed.slice(0, MAX_CHANGED_SOURCES).at(-1) ?? "";
+	return Math.max(MAX_OMITTED_SOURCES, (document.omittedSources ?? []).indexOf(lastNamed) + 1);
+}
+
 function formattedOmittedSources(document: ContextDocument): string[] {
 	const sources = document.omittedSources ?? [];
-	const changedSources = document.changedOmittedSources ?? [];
-	const changed = new Set(changedSources);
-	const lastNamed = changedSources.slice(0, MAX_CHANGED_SOURCES).at(-1) ?? "";
-	const limit = Math.max(MAX_OMITTED_SOURCES, sources.indexOf(lastNamed) + 1);
+	const changed = new Set(document.changedOmittedSources);
+	const limit = omittedSourceLimit(document);
 	const changedRest = sources.slice(limit).filter((path) => changed.has(path)).length;
 	const note = changedRest > 0 ? ` (${changedRest} changed)` : "";
 	return omittedLine("omitted-source", sources, {
 		limit,
 		rest: `${note}, declared by review-deps in ${document.path}`,
 	});
+}
+
+/** True when the packet counts omitted names instead of printing them all. */
+export function cutsOmittedNames(result: ContextResult): boolean {
+	return (
+		result.omitted.length > MAX_OMITTED_DOCUMENTS ||
+		result.documents.some(
+			(document) => (document.omittedSources ?? []).length > omittedSourceLimit(document),
+		)
+	);
 }
 
 function formattedDocument(document: ContextDocument): string[] {
@@ -619,7 +634,8 @@ function formattedReferences(result: ContextResult): string[] {
 	);
 }
 
-export function formatContext(result: ContextResult): string {
+/** `omittedList` is the saved file that holds every omitted name, when some are only counted. */
+export function formatContext(result: ContextResult, omittedList?: string | null): string {
 	if (result.documents.length === 0)
 		return (
 			[
@@ -635,6 +651,10 @@ export function formatContext(result: ContextResult): string {
 			rest: " matching documents",
 		}),
 	);
+	if (omittedList)
+		lines.push(
+			`omitted-list\t${omittedList}\tEvery omitted name, one per line. Search this file for a counted name instead of rerunning context.`,
+		);
 	if (
 		result.omitted.length ||
 		result.documents.some((document) => document.omittedSources?.length)

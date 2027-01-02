@@ -4,9 +4,10 @@ import process from "node:process";
 import { findRepoRoot } from "./audit/config/load.ts";
 import { parseAuditArgs, runAudit } from "./audit/run.ts";
 import { runCatalogCli } from "./catalog.ts";
-import { evaluateContext, formatContext } from "./context.ts";
+import { cutsOmittedNames, evaluateContext, formatContext } from "./context.ts";
 import { runInit } from "./init/init.ts";
 import { parseInitArgs } from "./init/parse-args.ts";
+import { saveOmittedList } from "./omitted-list.ts";
 import { parseBuildPluginArgs, runBuildPlugin } from "./plugins/build.ts";
 import { parseReviewPrepareArgs, runReviewPrepare } from "./review/cli.ts";
 import { contextHoldout, noteContextResult, reportRun, runTelemetryCommand } from "./telemetry.ts";
@@ -134,15 +135,11 @@ function handleContext(argv: string[]): number {
 		process.stdout.write(HOLDOUT_NOTE);
 		return 0;
 	}
-	const result = evaluateContext({
-		root: findRepoRoot(),
-		path,
-		query: query.join(" "),
-		staged,
-		maxChars,
-	});
+	const options = { root: findRepoRoot(), path, query: query.join(" "), staged, maxChars };
+	const result = evaluateContext(options);
 	noteContextResult(result.documents.length > 0);
-	process.stdout.write(formatContext(result));
+	const omittedList = cutsOmittedNames(result) ? saveOmittedList(options, result) : null;
+	process.stdout.write(formatContext(result, omittedList));
 	return 0;
 }
 
