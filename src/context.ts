@@ -23,6 +23,9 @@ const DEFAULT_MAX_CHARS = 12_000;
 const EXCERPT_MAX_CHARS = 3_600;
 const EXCERPT_WINDOW_CHARS = 1_100;
 const MIN_DOCUMENT_PACKET_CHARS = 1_500;
+/** Names printed per list of omitted evidence; a count stands for the rest. */
+const MAX_OMITTED_SOURCES = 5;
+const MAX_OMITTED_DOCUMENTS = 10;
 const QUERY_STOP_TERMS = new Set([
 	"current",
 	"important",
@@ -64,6 +67,7 @@ interface ContextDocument {
 	tests: ContextSource[];
 	review: ContextReview;
 	reviewReasons?: string[];
+	/** Every declared source without an excerpt: changed ones first, then the closest to the request. */
 	omittedSources?: string[];
 }
 
@@ -241,6 +245,24 @@ function boundedExcerpts(entries: ContextSource[], available: number, terms: str
 	return { items, chars };
 }
 
+/** Longer terms count more, so a specific word outranks the short words of a sentence. */
+function termWeight(text: string, terms: string[]): number {
+	const lower = text.toLowerCase();
+	return terms.reduce((total, term) => total + (lower.includes(term) ? term.length : 0), 0);
+}
+
+/** A changed source can make the document wrong, so it is named before the closest matches. */
+function rankOmittedSources(paths: string[], git: RequestGitState, terms: string[]): string[] {
+	return paths
+		.map((path) => ({
+			path,
+			changed: mayDifferFromHead(git, path) ? 1 : 0,
+			weight: termWeight(path, terms),
+		}))
+		.sort((a, b) => b.changed - a.changed || b.weight - a.weight || a.path.localeCompare(b.path))
+		.map(({ path }) => path);
+}
+
 interface ExcerptWindow {
 	start: number;
 	end: number;
@@ -253,11 +275,7 @@ function candidateWindows(content: string, windowLength: number, terms: string[]
 	for (const line of content.split("\n")) {
 		const start = Math.max(0, offset - 300);
 		const end = Math.min(content.length, start + windowLength);
-		const lower = content.slice(start, end).toLowerCase();
-		const relevance = terms.reduce(
-			(total, term) => total + (lower.includes(term) ? term.length : 0),
-			0,
-		);
+		const relevance = termWeight(content.slice(start, end), terms);
 		if (relevance > 0) candidates.push({ start, end, relevance });
 		offset += line.length + 1;
 	}
@@ -458,13 +476,14 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 			excerptTerms,
 		);
 		const returnedSources = new Set(sourceExcerpts.items.map(({ path }) => path));
+		const unreturned = dependencies.filter((path) => !returnedSources.has(path));
 		return {
 			path: entry.path,
 			summary: entry.summary,
 			excerpt: documentExcerpt,
 			sources: sourceExcerpts.items,
 			tests: testExcerpts.items,
-			omittedSources: dependencies.filter((path) => !returnedSources.has(path)),
+			omittedSources: rankOmittedSources(unreturned, git, excerptTerms),
 			...reviewStatus({
 				root: options.root,
 				document: entry.path,
@@ -496,10 +515,26 @@ function formattedTests(tests: ContextSource[]): string[] {
 	]);
 }
 
+/** One line of names, cut to `limit`; the count keeps the cut visible. */
+function omittedLine(
+	kind: string,
+	paths: string[],
+	{ limit, rest }: { limit: number; rest: string },
+): string[] {
+	if (paths.length === 0) return [];
+	const line = `${kind}\t${paths.slice(0, limit).join(",")}`;
+	return [paths.length > limit ? `${line}\t+${paths.length - limit} more${rest}` : line];
+}
+
+function formattedOmittedSources(document: ContextDocument): string[] {
+	return omittedLine("omitted-source", document.omittedSources ?? [], {
+		limit: MAX_OMITTED_SOURCES,
+		rest: `, declared by review-deps in ${document.path}`,
+	});
+}
+
 function formattedDocument(document: ContextDocument): string[] {
 	const lines = [`document\t${document.path}\t${document.review}`];
-	if (document.omittedSources?.length)
-		lines.push(`omitted-source\t${document.omittedSources.join(",")}`);
 	if (document.review === "changed-since-review") {
 		lines.push(
 			`action\t${document.path}\tReturned source excerpts are authoritative current behavior. Preserve every unrelated source value exactly. Before finishing, compare every claim in the final document with those sources, update every stale claim, and never copy a stale document value over a source value.`,
@@ -508,6 +543,7 @@ function formattedDocument(document: ContextDocument): string[] {
 			lines.push(excerptHeader("source", source), source.excerpt);
 		lines.push(...formattedTests(document.tests));
 		lines.push(`stale-document\t${document.path}`, document.excerpt);
+		lines.push(...formattedOmittedSources(document));
 		return lines;
 	}
 	if (document.review === "review-required") {
@@ -522,7 +558,7 @@ function formattedDocument(document: ContextDocument): string[] {
 	lines.push(document.excerpt);
 	for (const source of document.sources)
 		lines.push(excerptHeader("source", source), source.excerpt);
-	lines.push(...formattedTests(document.tests));
+	lines.push(...formattedTests(document.tests), ...formattedOmittedSources(document));
 	return lines;
 }
 
@@ -543,13 +579,18 @@ export function formatContext(result: ContextResult): string {
 			].join("\n") + "\n"
 		);
 	const lines = [...result.documents.flatMap(formattedDocument), ...formattedReferences(result)];
-	if (result.omitted.length) lines.push(`omitted\t${result.omitted.join(",")}`);
+	lines.push(
+		...omittedLine("omitted", result.omitted, {
+			limit: MAX_OMITTED_DOCUMENTS,
+			rest: " matching documents",
+		}),
+	);
 	if (
 		result.omitted.length ||
 		result.documents.some((document) => document.omittedSources?.length)
 	) {
 		lines.push(
-			"action\tomitted\tMatched documents or declared source evidence were omitted. Resolve relevant omitted evidence before concluding that guidance agrees with implementation. Narrow the topic or increase --max-chars; use --path only for a known implementation owner. For read-only work, state any remaining evidence limit. A successful context exit does not establish completeness.",
+			"action\tomitted\tMatched documents or declared source evidence were omitted. A long list names only changed and closest paths, then counts the rest. Resolve relevant omitted evidence before concluding that guidance agrees with implementation. Narrow the topic or increase --max-chars; use --path only for a known implementation owner. For read-only work, state any remaining evidence limit. A successful context exit does not establish completeness.",
 		);
 	}
 	return `${lines.join("\n\n")}\n`;

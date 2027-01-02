@@ -177,6 +177,139 @@ describe("context", () => {
 		}
 	});
 
+	describe("omitted names", () => {
+		/** A paper that owns `files` under `src/many/`, each too long for the packet to return two. */
+		function makeBroadOwner(files: string[], papers = 0): string {
+			const root = makeRepo(false);
+			mkdirSync(join(root, "src/many"));
+			for (const file of files)
+				writeFileSync(join(root, "src/many", file), "// filler\n".repeat(900));
+			writeFileSync(
+				join(root, "docs/billing.md"),
+				"<!-- source-of-truth: Billing retry policy -->\n<!-- review-deps: paths=src/many/** -->\nBilling retry.\n",
+			);
+			for (let index = 0; index < papers; index++)
+				writeFileSync(
+					join(root, `docs/paper-${String(index).padStart(2, "0")}.md`),
+					"<!-- source-of-truth: Extra paper -->\nBilling notes.\n",
+				);
+			commitAll(root, "broad owner");
+			return root;
+		}
+		const letters = (count: number) =>
+			Array.from({ length: count }, (_, index) => `${String.fromCharCode(97 + index)}.ts`);
+		const linesOf = (text: string, kind: string) =>
+			text.split("\n").filter((line) => line.startsWith(`${kind}\t`));
+		const contextText = (root: string, query: string, maxChars = 1_500) =>
+			formatContext(evaluateContext({ root, query, maxChars }));
+
+		it("names every omitted source when there are five", () => {
+			// One source fits the packet, so six owned files leave five.
+			const root = makeBroadOwner(letters(6));
+			try {
+				expect(linesOf(contextText(root, "billing retry"), "omitted-source")).toEqual([
+					"omitted-source\tsrc/many/b.ts,src/many/c.ts,src/many/d.ts,src/many/e.ts,src/many/f.ts",
+				]);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("names five omitted sources and counts the rest", () => {
+			const root = makeBroadOwner(letters(9));
+			try {
+				const result = evaluateContext({ root, query: "billing retry", maxChars: 1_500 });
+				expect(result.documents[0]?.omittedSources).toHaveLength(8);
+				expect(linesOf(formatContext(result), "omitted-source")).toEqual([
+					"omitted-source\tsrc/many/b.ts,src/many/c.ts,src/many/d.ts,src/many/e.ts,src/many/f.ts\t+3 more, declared by review-deps in docs/billing.md",
+				]);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("names changed sources first, then paths that match the request", () => {
+			const root = makeBroadOwner([...letters(9), "x-retry.ts", "y-billing-retry.ts", "z.ts"]);
+			try {
+				writeFileSync(join(root, "src/many/h.ts"), "// edited\n".repeat(900));
+				writeFileSync(join(root, "src/many/new.ts"), "// untracked\n".repeat(900));
+				expect(linesOf(contextText(root, "billing retry"), "omitted-source")).toEqual([
+					"omitted-source\tsrc/many/h.ts,src/many/new.ts,src/many/y-billing-retry.ts,src/many/x-retry.ts,src/many/b.ts\t+7 more, declared by review-deps in docs/billing.md",
+				]);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("prefers one specific word in a path over two short ones", () => {
+			const root = makeBroadOwner([...letters(6), "up-to.ts", "retry.ts"]);
+			try {
+				const [line] = linesOf(contextText(root, "up to one billing retry"), "omitted-source");
+				expect(line).toStartWith("omitted-source\tsrc/many/retry.ts,src/many/up-to.ts,");
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("prints omitted sources after the excerpts of their document", () => {
+			const root = makeBroadOwner(letters(3));
+			try {
+				const kinds = (text: string) =>
+					text
+						.split("\n")
+						.map((line) => line.split("\t")[0] ?? "")
+						.filter((kind) =>
+							["document", "source", "stale-document", "omitted-source"].includes(kind),
+						);
+				expect(kinds(contextText(root, "billing retry"))).toEqual([
+					"document",
+					"source",
+					"omitted-source",
+				]);
+				writeFileSync(join(root, "src/many/a.ts"), "// edited\n".repeat(900));
+				expect(kinds(contextText(root, "billing retry"))).toEqual([
+					"document",
+					"source",
+					"stale-document",
+					"omitted-source",
+				]);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+
+		it("names ten omitted documents and counts the rest", () => {
+			// One document is selected at 1,500 characters; the papers are the omitted ones.
+			for (const [papers, suffix] of [
+				[10, ""],
+				[12, "\t+2 more matching documents"],
+			] as const) {
+				const root = makeBroadOwner(letters(1), papers);
+				try {
+					const text = contextText(root, "billing retry");
+					const names = Array.from({ length: 10 }, (_, index) => `docs/paper-0${index}.md`);
+					expect(linesOf(text, "omitted")).toEqual([`omitted\t${names.join(",")}${suffix}`]);
+					expect(text).toContain("action\tomitted\t");
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			}
+		});
+
+		it("keeps the packet near its limit for a document that owns hundreds of files", () => {
+			const files = Array.from(
+				{ length: 400 },
+				(_, index) => `a-long-descriptive-file-name-number-${index}.ts`,
+			);
+			const root = makeBroadOwner(files, 12);
+			try {
+				expect(contextText(root, "billing retry", 12_000).length).toBeLessThan(15_000);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+	});
+
 	it("retains other matched papers when a broad owner has many source dependencies", () => {
 		const root = makeRepo();
 		try {
