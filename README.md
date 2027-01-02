@@ -4,7 +4,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/cli.ts,src/context.ts,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
+<!-- review-deps: paths=src/cli.ts,src/context.ts,src/omitted-list.ts,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
 
 Agent repos get messy fast. Skills get copied around, docs disagree, links go stale, and nobody remembers which file is actually canonical.
 
@@ -66,7 +66,7 @@ Flag details: [install](docs/developer/install.md).
 
 Agents skim `.skeleton/catalog.md` (generated, gitignored) before opening full papers.
 
-For a bounded evidence bundle that joins canonical documentation to its declared source owners and nearest focused test, use `skeleton context`. When Skeleton can derive the repository-native focused command, the bundle includes `test-command`. An excerpt that is the entire file is marked `whole-file`, and a `reference` line lists each tracked file and line that names a code identifier from the request (camelCase, PascalCase, or snake_case), so a rename needs no further search. It is read-only and reports whether declared sources changed while the document did not:
+For a bounded evidence bundle that joins canonical documentation to its declared source owners and nearest focused test, use `skeleton context`. When Skeleton can derive the repository-native focused command, the bundle includes `test-command`. An excerpt that is the entire file is marked `whole-file`, and a `reference` line lists each tracked file and line that names a code identifier from the request (camelCase, PascalCase, or snake_case), so a rename needs no further search. It changes no tracked file and reports whether declared sources changed while the document did not:
 
 ```bash
 skeleton context "billing webhook retry"
@@ -78,7 +78,7 @@ When a declared source changed and the document did not, context prints an `acti
 
 Context emits review actions for a document with no declared `review-deps` (`unreviewed`), a declared source that changed in the working tree or index while the document did not (`changed-since-review`), and a document whose last commit is older than the configured cadence (`review-required`). Without declared sources, compare active implementation claims with source; historical alternatives and future aspirations remain qualified intent. `current` means the declared sources read as committed, not that the document agrees with them.
 
-Each matching paper receives a share of the excerpt budget so one broad owner cannot consume it all. `omitted` and `omitted-source` list excluded papers and declared sources, with an action to narrow the query, increase `--max-chars`, or report the remaining evidence limit. Review status compares the full declared dependency set, including files removed from a glob, even when excerpts are omitted. A binary declared source is listed in `omitted-source`, never excerpted. Complete the relevant review and omission actions before treating the packet as sufficient evidence.
+Each matching paper receives a share of the excerpt budget so one broad owner cannot consume it all. `omitted` and `omitted-source` list excluded papers and declared sources, with an action to narrow the query, increase `--max-chars`, or report the remaining evidence limit. A long list is cut: `omitted-source` names the file a `--path` request asks about, then up to 20 changed sources, and fills up to five names with those closest to the request (a deleted source is not listed), and `omitted` names the ten best-matching papers. Each then counts the rest; when names are only counted, an `omitted-list` line gives a file under `.skeleton/cache/` with every one, so search that file instead of rerunning the request. The folder ignores itself in Git, and a list older than a day is removed on the next such request. Where the folder is a link or cannot be written, the line is left out; the paper's own `review-deps` still declare its sources. Review status compares the full declared dependency set, including files removed from a glob, even when excerpts are omitted. A binary declared source is listed in `omitted-source`, never excerpted. Complete the relevant review and omission actions before treating the packet as sufficient evidence.
 
 Consumer prevention also requires `review-deps` for active implementation claims and running `validate changed` on source changes. Use a scoped `[reviewCoverage]` policy to reject unowned paths where ownership is required. A doc-only hook or `include = []` leaves those source changes outside the ownership gate. Skeleton does not infer semantic conflicts from prose.
 

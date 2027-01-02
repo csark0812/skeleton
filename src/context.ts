@@ -17,12 +17,23 @@ import {
 } from "./audit/core/review-deps.ts";
 import { normalizeRelPath } from "./audit/core/shared.ts";
 import { collectSsotEntries } from "./audit/core/ssot-collect.ts";
-import { type DocumentImpact, staleDocuments } from "./audit/core/stale-documents.ts";
+import {
+	type DocumentImpact,
+	hasUntrackedFiles,
+	staleDocuments,
+} from "./audit/core/stale-documents.ts";
 
 const DEFAULT_MAX_CHARS = 12_000;
 const EXCERPT_MAX_CHARS = 3_600;
 const EXCERPT_WINDOW_CHARS = 1_100;
 const MIN_DOCUMENT_PACKET_CHARS = 1_500;
+/** Names printed per list of omitted evidence; a count stands for the rest. */
+const MAX_OMITTED_SOURCES = 5;
+/** A paper with more changed sources than `MAX_OMITTED_SOURCES` names up to this many. */
+const MAX_CHANGED_SOURCES = 20;
+const MAX_OMITTED_DOCUMENTS = 10;
+/** Closeness of the file a `--path` request names. */
+const ASKED_PATH = Number.POSITIVE_INFINITY;
 const QUERY_STOP_TERMS = new Set([
 	"current",
 	"important",
@@ -64,7 +75,10 @@ interface ContextDocument {
 	tests: ContextSource[];
 	review: ContextReview;
 	reviewReasons?: string[];
+	/** Every declared source without an excerpt, in the order to name them. */
 	omittedSources?: string[];
+	/** Those of `omittedSources` that differ from HEAD in this read, in the same order. */
+	changedOmittedSources?: string[];
 }
 
 /** Every tracked file and line that names a code identifier from the request. */
@@ -74,13 +88,13 @@ interface ContextReference {
 	lines: number[];
 }
 
-interface ContextResult {
+export interface ContextResult {
 	documents: ContextDocument[];
 	omitted: string[];
 	references: ContextReference[];
 }
 
-interface ContextOptions {
+export interface ContextOptions {
 	root: string;
 	query?: string;
 	path?: string;
@@ -241,6 +255,50 @@ function boundedExcerpts(entries: ContextSource[], available: number, terms: str
 	return { items, chars };
 }
 
+/** Longer terms count more, so a specific word outranks the short words of a sentence. */
+function termWeight(text: string, terms: string[]): number {
+	const lower = text.toLowerCase();
+	return terms.reduce((total, term) => total + (lower.includes(term) ? term.length : 0), 0);
+}
+
+/** True when the set holds the path, or a file inside it when the path is a folder. */
+function holdsPath(files: ReadonlySet<string>, path: string): boolean {
+	if (files.has(path)) return true;
+	const folder = path.endsWith("/") ? path : `${path}/`;
+	for (const file of files) if (file.startsWith(folder)) return true;
+	return false;
+}
+
+/** True when this read of the path differs from HEAD; unknown without a commit counts as unchanged. */
+function changedInRead(git: RequestGitState, path: string): boolean {
+	if (git.changed === null) return false;
+	if (holdsPath(git.changed, path)) return true;
+	if (git.staged || git.trackedSet.has(path)) return false;
+	// What is left is untracked, or a folder that may hold untracked files.
+	return !holdsPath(git.trackedSet, path) || hasUntrackedFiles(git.root, path);
+}
+
+/** The asked path first, then changed sources, which can make the document wrong, then the closest. */
+function rankOmittedSources(
+	paths: string[],
+	git: RequestGitState,
+	closeness: (path: string) => number,
+): Pick<ContextDocument, "omittedSources" | "changedOmittedSources"> {
+	const ranked = paths
+		.map((path) => ({ path, changed: changedInRead(git, path), weight: closeness(path) }))
+		.sort(
+			(a, b) =>
+				Number(b.weight === ASKED_PATH) - Number(a.weight === ASKED_PATH) ||
+				Number(b.changed) - Number(a.changed) ||
+				b.weight - a.weight ||
+				a.path.localeCompare(b.path),
+		);
+	return {
+		omittedSources: ranked.map(({ path }) => path),
+		changedOmittedSources: ranked.filter(({ changed }) => changed).map(({ path }) => path),
+	};
+}
+
 interface ExcerptWindow {
 	start: number;
 	end: number;
@@ -253,11 +311,7 @@ function candidateWindows(content: string, windowLength: number, terms: string[]
 	for (const line of content.split("\n")) {
 		const start = Math.max(0, offset - 300);
 		const end = Math.min(content.length, start + windowLength);
-		const lower = content.slice(start, end).toLowerCase();
-		const relevance = terms.reduce(
-			(total, term) => total + (lower.includes(term) ? term.length : 0),
-			0,
-		);
+		const relevance = termWeight(content.slice(start, end), terms);
 		if (relevance > 0) candidates.push({ start, end, relevance });
 		offset += line.length + 1;
 	}
@@ -312,7 +366,10 @@ interface ReviewInput {
  * slows git's start, so per-document calls made `context` take about 20 seconds there.
  */
 interface RequestGitState {
+	root: string;
 	trackedSet: Set<string>;
+	/** The request reads the index, where untracked files do not exist. */
+	staged: boolean;
 	/** Tracked paths that may differ from HEAD; null when git cannot say, so every file is read. */
 	changed: Set<string> | null;
 	/** Last commit day of each selected document. */
@@ -426,19 +483,23 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 	const omitted = candidates.slice(selected.length).map(({ entry }) => entry.path);
 	const packetBudget = Math.floor(maxChars / Math.max(1, selected.length));
 	const git: RequestGitState = {
+		root: options.root,
 		trackedSet,
+		staged: source === "index",
 		changed: trackedPathsChangedFromHead(options.root, source),
 		commitDays: lastCommitDays(
 			options.root,
 			selected.map(({ entry }) => entry.path),
 		),
 	};
+	const excerptTerms = target ? target.toLowerCase().split(/[/.]/).filter(Boolean) : terms;
+	const closeness = (path: string) =>
+		path === target ? ASKED_PATH : termWeight(path, excerptTerms);
 	const documents = selected.map(({ entry, content, dependencies }) => {
 		const sourceEntries = dependencies.map((path) => ({
 			path,
 			content: readRepoText(options.root, path, source),
 		}));
-		const excerptTerms = target ? target.split(/[/.]/).filter(Boolean) : terms;
 		const documentExcerpt = excerpt(content, Math.floor(packetBudget / 3), excerptTerms);
 		const tests = focusedTests(options.root, dependencies, source);
 		const testBudget =
@@ -458,13 +519,14 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 			excerptTerms,
 		);
 		const returnedSources = new Set(sourceExcerpts.items.map(({ path }) => path));
+		const unreturned = dependencies.filter((path) => !returnedSources.has(path));
 		return {
 			path: entry.path,
 			summary: entry.summary,
 			excerpt: documentExcerpt,
 			sources: sourceExcerpts.items,
 			tests: testExcerpts.items,
-			omittedSources: dependencies.filter((path) => !returnedSources.has(path)),
+			...rankOmittedSources(unreturned, git, closeness),
 			...reviewStatus({
 				root: options.root,
 				document: entry.path,
@@ -496,10 +558,48 @@ function formattedTests(tests: ContextSource[]): string[] {
 	]);
 }
 
+/** One line of names, cut to `limit`; the count keeps the cut visible. */
+function omittedLine(
+	kind: string,
+	paths: string[],
+	{ limit, rest }: { limit: number; rest: string },
+): string[] {
+	if (paths.length === 0) return [];
+	const line = `${kind}\t${paths.slice(0, limit).join(",")}`;
+	return [paths.length > limit ? `${line}\t+${paths.length - limit} more${rest}` : line];
+}
+
+/** How many omitted sources the packet names: five, or as far as the first 20 changed ones reach. */
+function omittedSourceLimit(document: ContextDocument): number {
+	const changed = document.changedOmittedSources ?? [];
+	const lastNamed = changed.slice(0, MAX_CHANGED_SOURCES).at(-1) ?? "";
+	return Math.max(MAX_OMITTED_SOURCES, (document.omittedSources ?? []).indexOf(lastNamed) + 1);
+}
+
+function formattedOmittedSources(document: ContextDocument): string[] {
+	const sources = document.omittedSources ?? [];
+	const changed = new Set(document.changedOmittedSources);
+	const limit = omittedSourceLimit(document);
+	const changedRest = sources.slice(limit).filter((path) => changed.has(path)).length;
+	const note = changedRest > 0 ? ` (${changedRest} changed)` : "";
+	return omittedLine("omitted-source", sources, {
+		limit,
+		rest: `${note}, declared by review-deps in ${document.path}`,
+	});
+}
+
+/** True when the packet counts omitted names instead of printing them all. */
+export function cutsOmittedNames(result: ContextResult): boolean {
+	return (
+		result.omitted.length > MAX_OMITTED_DOCUMENTS ||
+		result.documents.some(
+			(document) => (document.omittedSources ?? []).length > omittedSourceLimit(document),
+		)
+	);
+}
+
 function formattedDocument(document: ContextDocument): string[] {
 	const lines = [`document\t${document.path}\t${document.review}`];
-	if (document.omittedSources?.length)
-		lines.push(`omitted-source\t${document.omittedSources.join(",")}`);
 	if (document.review === "changed-since-review") {
 		lines.push(
 			`action\t${document.path}\tReturned source excerpts are authoritative current behavior. Preserve every unrelated source value exactly. Before finishing, compare every claim in the final document with those sources, update every stale claim, and never copy a stale document value over a source value.`,
@@ -508,6 +608,7 @@ function formattedDocument(document: ContextDocument): string[] {
 			lines.push(excerptHeader("source", source), source.excerpt);
 		lines.push(...formattedTests(document.tests));
 		lines.push(`stale-document\t${document.path}`, document.excerpt);
+		lines.push(...formattedOmittedSources(document));
 		return lines;
 	}
 	if (document.review === "review-required") {
@@ -522,7 +623,7 @@ function formattedDocument(document: ContextDocument): string[] {
 	lines.push(document.excerpt);
 	for (const source of document.sources)
 		lines.push(excerptHeader("source", source), source.excerpt);
-	lines.push(...formattedTests(document.tests));
+	lines.push(...formattedTests(document.tests), ...formattedOmittedSources(document));
 	return lines;
 }
 
@@ -533,7 +634,8 @@ function formattedReferences(result: ContextResult): string[] {
 	);
 }
 
-export function formatContext(result: ContextResult): string {
+/** `omittedList` is the saved file that holds every omitted name, when some are only counted. */
+export function formatContext(result: ContextResult, omittedList?: string | null): string {
 	if (result.documents.length === 0)
 		return (
 			[
@@ -543,13 +645,22 @@ export function formatContext(result: ContextResult): string {
 			].join("\n") + "\n"
 		);
 	const lines = [...result.documents.flatMap(formattedDocument), ...formattedReferences(result)];
-	if (result.omitted.length) lines.push(`omitted\t${result.omitted.join(",")}`);
+	lines.push(
+		...omittedLine("omitted", result.omitted, {
+			limit: MAX_OMITTED_DOCUMENTS,
+			rest: " matching documents",
+		}),
+	);
+	if (omittedList)
+		lines.push(
+			`omitted-list\t${omittedList}\tEvery omitted name, one per line. Search this file for a counted name instead of rerunning context.`,
+		);
 	if (
 		result.omitted.length ||
 		result.documents.some((document) => document.omittedSources?.length)
 	) {
 		lines.push(
-			"action\tomitted\tMatched documents or declared source evidence were omitted. Resolve relevant omitted evidence before concluding that guidance agrees with implementation. Narrow the topic or increase --max-chars; use --path only for a known implementation owner. For read-only work, state any remaining evidence limit. A successful context exit does not establish completeness.",
+			"action\tomitted\tMatched documents or declared source evidence were omitted. A long list names changed sources and the closest paths, then counts the rest; a deleted source is not listed. Resolve relevant omitted evidence before concluding that guidance agrees with implementation. Narrow the topic or increase --max-chars; use --path only for a known implementation owner. For read-only work, state any remaining evidence limit. A successful context exit does not establish completeness.",
 		);
 	}
 	return `${lines.join("\n\n")}\n`;

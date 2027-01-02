@@ -2,7 +2,7 @@
 
 <!-- doc-meta: owner=eng -->
 
-<!-- review-deps: paths=src/cli.ts,src/context.ts,src/init/init.ts,src/init/skills-args.ts,src/review/**,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
+<!-- review-deps: paths=src/cli.ts,src/context.ts,src/omitted-list.ts,src/init/init.ts,src/init/skills-args.ts,src/review/**,package.json#scripts,package.json#bin,package.json#engines,package.json#packageManager,package.json#name -->
 
 The package provides `catalog`, `context`, `audit`, `validate`, `route`, `review`, `init`, and `build-plugin` for Skeleton-enabled repositories.
 
@@ -42,7 +42,7 @@ Bare `--fix` changes anchors and legacy SSOT markers; it never edits document pr
 | `audit docs` | Audit SSOT, duplication, links, metadata, and dependencies. |
 | `audit skills` | Audit owned skills. |
 | `catalog [--check] [--strict]` | Write or check the generated catalog. |
-| `context <query> \| --path <path> [--staged] [--max-chars=N]` | Read-only canonical-document, source-owner, and focused-test evidence. |
+| `context <query> \| --path <path> [--staged] [--max-chars=N]` | Canonical-document, source-owner, and focused-test evidence. Changes no tracked file. |
 | `build-plugin [--check]` | Build or verify plugin `.mjs` siblings. |
 | `validate changed [--staged] [--base <ref>]` | Validate changed paths and their owning papers. |
 | `review prepare [--staged \| --base <ref>] [--paths=a,b] [--json] [--run]` | Print a fresh-context review bundle; `--run` pipes it to `[review] command` once per planned reviewer, in parallel. |
@@ -52,7 +52,7 @@ When `context` reports `changed-since-review`, it also prints an `action` line r
 
 Context emits review actions for a document with no declared `review-deps` (`unreviewed`), a declared source that changed in the working tree or index while the document did not (`changed-since-review`), and a document whose last commit is older than the configured cadence (`review-required`). Without declared sources, compare active implementation claims with source; historical alternatives and future aspirations remain qualified intent. `current` means the declared sources read as committed, not that the document agrees with them.
 
-Each matching paper receives a share of the excerpt budget so one broad owner cannot consume it all. `omitted` and `omitted-source` list excluded papers and declared sources, with an action to narrow the query, increase `--max-chars`, or report the remaining evidence limit. Review status compares the full declared dependency set, including files removed from a glob, even when excerpts are omitted. Complete the relevant review and omission actions before treating the packet as sufficient evidence.
+Each matching paper receives a share of the excerpt budget so one broad owner cannot consume it all. `omitted` and `omitted-source` list excluded papers and declared sources, with an action to narrow the query, increase `--max-chars`, or report the remaining evidence limit. A long list is cut: `omitted-source` names the file a `--path` request asks about, then up to 20 changed sources, and fills up to five names with those closest to the request (a deleted source is not listed), and `omitted` names the ten best-matching papers. Each then counts the rest; when names are only counted, an `omitted-list` line gives a file under `.skeleton/cache/` with every one, so search that file instead of rerunning the request. The folder ignores itself in Git, and a list older than a day is removed on the next such request. Where the folder is a link or cannot be written, the line is left out; the paper's own `review-deps` still declare its sources. Review status compares the full declared dependency set, including files removed from a glob, even when excerpts are omitted. Complete the relevant review and omission actions before treating the packet as sufficient evidence.
 
 Consumer prevention also requires `review-deps` for active implementation claims and running `validate changed` on source changes. Use a scoped `[reviewCoverage]` policy to reject unowned paths where ownership is required. A doc-only hook or `include = []` leaves those source changes outside the ownership gate. Skeleton does not infer semantic conflicts from prose.
 
