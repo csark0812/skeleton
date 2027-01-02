@@ -17,7 +17,11 @@ import {
 } from "./audit/core/review-deps.ts";
 import { normalizeRelPath } from "./audit/core/shared.ts";
 import { collectSsotEntries } from "./audit/core/ssot-collect.ts";
-import { type DocumentImpact, staleDocuments } from "./audit/core/stale-documents.ts";
+import {
+	type DocumentImpact,
+	hasUntrackedFiles,
+	staleDocuments,
+} from "./audit/core/stale-documents.ts";
 
 const DEFAULT_MAX_CHARS = 12_000;
 const EXCERPT_MAX_CHARS = 3_600;
@@ -73,7 +77,7 @@ interface ContextDocument {
 	reviewReasons?: string[];
 	/** Every declared source without an excerpt, in the order to name them. */
 	omittedSources?: string[];
-	/** Those of `omittedSources` that differ from HEAD in this read. */
+	/** Those of `omittedSources` that differ from HEAD in this read, in the same order. */
 	changedOmittedSources?: string[];
 }
 
@@ -260,7 +264,7 @@ function termWeight(text: string, terms: string[]): number {
 /** True when the set holds the path, or a file inside it when the path is a folder. */
 function holdsPath(files: ReadonlySet<string>, path: string): boolean {
 	if (files.has(path)) return true;
-	const folder = `${path}/`;
+	const folder = path.endsWith("/") ? path : `${path}/`;
 	for (const file of files) if (file.startsWith(folder)) return true;
 	return false;
 }
@@ -268,7 +272,10 @@ function holdsPath(files: ReadonlySet<string>, path: string): boolean {
 /** True when this read of the path differs from HEAD; unknown without a commit counts as unchanged. */
 function changedInRead(git: RequestGitState, path: string): boolean {
 	if (git.changed === null) return false;
-	return holdsPath(git.changed, path) || !(git.staged || holdsPath(git.trackedSet, path));
+	if (holdsPath(git.changed, path)) return true;
+	if (git.staged || git.trackedSet.has(path)) return false;
+	// What is left is untracked, or a folder that may hold untracked files.
+	return !holdsPath(git.trackedSet, path) || hasUntrackedFiles(git.root, path);
 }
 
 /** The asked path first, then changed sources, which can make the document wrong, then the closest. */
@@ -359,6 +366,7 @@ interface ReviewInput {
  * slows git's start, so per-document calls made `context` take about 20 seconds there.
  */
 interface RequestGitState {
+	root: string;
 	trackedSet: Set<string>;
 	/** The request reads the index, where untracked files do not exist. */
 	staged: boolean;
@@ -475,6 +483,7 @@ export function evaluateContext(options: ContextOptions): ContextResult {
 	const omitted = candidates.slice(selected.length).map(({ entry }) => entry.path);
 	const packetBudget = Math.floor(maxChars / Math.max(1, selected.length));
 	const git: RequestGitState = {
+		root: options.root,
 		trackedSet,
 		staged: source === "index",
 		changed: trackedPathsChangedFromHead(options.root, source),
@@ -562,11 +571,10 @@ function omittedLine(
 
 function formattedOmittedSources(document: ContextDocument): string[] {
 	const sources = document.omittedSources ?? [];
-	// In the order of `sources`, so the last one marks how far the changed names reach.
 	const changedSources = document.changedOmittedSources ?? [];
 	const changed = new Set(changedSources);
-	const lastChanged = sources.lastIndexOf(changedSources.at(-1) ?? "") + 1;
-	const limit = Math.max(MAX_OMITTED_SOURCES, Math.min(lastChanged, MAX_CHANGED_SOURCES));
+	const lastNamed = changedSources.slice(0, MAX_CHANGED_SOURCES).at(-1) ?? "";
+	const limit = Math.max(MAX_OMITTED_SOURCES, sources.indexOf(lastNamed) + 1);
 	const changedRest = sources.slice(limit).filter((path) => changed.has(path)).length;
 	const note = changedRest > 0 ? ` (${changedRest} changed)` : "";
 	return omittedLine("omitted-source", sources, {

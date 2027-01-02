@@ -331,10 +331,20 @@ describe("context", () => {
 						writeFileSync(join(root, "src/many", file), "// edited\n".repeat(900));
 				};
 				const line = () => linesOf(contextText(root, "billing retry"), "omitted-source")[0] ?? "";
+				const pathLine = () =>
+					linesOf(
+						formatContext(evaluateContext({ root, path: "src/many/f34.ts", maxChars: 1_500 })),
+						"omitted-source",
+					)[0] ?? "";
 				// f10 is the returned source, so f11 to f30 are 20 omitted changes.
 				edit(files.slice(1, 21));
 				expect(line()).toEndWith(
 					",src/many/f30.ts\t+4 more, declared by review-deps in docs/billing.md",
+				);
+				// An unchanged asked file does not take one of the 20 places.
+				expect(pathLine()).toStartWith("omitted-source\tsrc/many/f34.ts,src/many/f11.ts,");
+				expect(pathLine()).toEndWith(
+					",src/many/f30.ts\t+3 more, declared by review-deps in docs/billing.md",
 				);
 				edit(files.slice(21, 24));
 				expect(line()).toEndWith(
@@ -345,7 +355,7 @@ describe("context", () => {
 			}
 		});
 
-		it("sees a change inside a source declared as a folder", () => {
+		it.each(["", "/"])("sees a change inside a source declared as a folder%s", (slash) => {
 			const root = makeRepo(false);
 			try {
 				const folders = [1, 2, 3, 4, 5, 6, 7].map((index) => `src/f${index}`);
@@ -355,7 +365,7 @@ describe("context", () => {
 				}
 				writeFileSync(
 					join(root, "docs/billing.md"),
-					`<!-- source-of-truth: Billing retry policy -->\n<!-- review-deps: paths=${folders.join(",")} -->\nBilling retry.\n`,
+					`<!-- source-of-truth: Billing retry policy -->\n<!-- review-deps: paths=${folders.map((folder) => folder + slash).join(",")} -->\nBilling retry.\n`,
 				);
 				commitAll(root, "folders");
 				const line = (staged: boolean) =>
@@ -365,15 +375,20 @@ describe("context", () => {
 						),
 						"omitted-source",
 					)[0];
+				const names = (...ids: number[]) => ids.map((id) => `src/f${id}${slash}`).join(",");
 				const rest = "\t+2 more, declared by review-deps in docs/billing.md";
-				const clean = `omitted-source\tsrc/f1,src/f2,src/f3,src/f4,src/f5${rest}`;
+				const clean = `omitted-source\t${names(1, 2, 3, 4, 5)}${rest}`;
 				expect(line(false)).toBe(clean);
 				expect(line(true)).toBe(clean);
 				writeFileSync(join(root, "src/f7/x.ts"), "export const x = 2;\n");
 				expect(spawnSync("git", ["add", "src/f7"], { cwd: root }).status).toBe(0);
-				const changed = `omitted-source\tsrc/f7,src/f1,src/f2,src/f3,src/f4${rest}`;
+				const changed = `omitted-source\t${names(7, 1, 2, 3, 4)}${rest}`;
 				expect(line(false)).toBe(changed);
 				expect(line(true)).toBe(changed);
+				commitAll(root, "edited folder");
+				writeFileSync(join(root, "src/f6/new.ts"), "export const y = 1;\n");
+				expect(line(false)).toBe(`omitted-source\t${names(6, 1, 2, 3, 4)}${rest}`);
+				expect(line(true)).toBe(clean);
 			} finally {
 				rmSync(root, { recursive: true, force: true });
 			}

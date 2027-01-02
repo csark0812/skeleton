@@ -54,7 +54,7 @@ function changedInGit(root: string, range: string[], path: string): boolean {
 }
 
 /** `git diff` skips files that were never added. */
-function hasUntrackedFiles(root: string, path: string): boolean {
+export function hasUntrackedFiles(root: string, path: string): boolean {
 	const list = ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard"];
 	return Boolean(git(root, [...list, "--", path]));
 }
